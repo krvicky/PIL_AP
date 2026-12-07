@@ -9,9 +9,9 @@ import { Dot, ProgressBar } from '../ui';
 function DocCard({ title, sub, rows, link }: { title: string; sub?: string; rows: [string, string][]; link?: React.ReactNode }) {
   return (
     <div className="flex flex-col rounded-card bg-ta-grey-100 p-3">
-      <div className="text-[13px] font-bold text-ta-charcoal">{title}</div>
-      {sub && <div className="text-[12px] text-ta-grey-700">{sub}</div>}
-      <dl className="mt-2 flex-1 space-y-1 text-[13px]">
+      <div className="text-sm font-semibold text-ta-charcoal">{title}</div>
+      {sub && <div className="text-caption text-ta-grey-700">{sub}</div>}
+      <dl className="mt-2 flex-1 space-y-1 text-sm">
         {rows.map(([k, v]) => (
           <div key={k} className="flex justify-between gap-2">
             <dt className="text-ta-grey-700">{k}</dt><dd className="text-right">{v}</dd>
@@ -48,14 +48,14 @@ export function ThreeWayMatch({ invoice, po, grns, contract }: { invoice: Invoic
         />
       </div>
 
-      <table className="mt-3 w-full border-collapse text-[13px]">
+      <table className="mt-3 w-full border-collapse text-sm">
         <thead>
           <tr className="border-b border-ta-grey-300 text-left text-ta-grey-700">
-            <th className="py-1 font-bold">Line</th>
-            <th className="text-right font-bold">Contract rate</th>
-            <th className="text-right font-bold">Billed rate</th>
-            <th className="text-right font-bold">Confirmed qty</th>
-            <th className="text-right font-bold">Billed qty</th>
+            <th className="py-1 font-semibold">Line</th>
+            <th className="text-right font-semibold">Contract rate</th>
+            <th className="text-right font-semibold">Billed rate</th>
+            <th className="text-right font-semibold">Confirmed qty</th>
+            <th className="text-right font-semibold">Billed qty</th>
             <th className="w-6" />
           </tr>
         </thead>
@@ -68,9 +68,9 @@ export function ThreeWayMatch({ invoice, po, grns, contract }: { invoice: Invoic
               <tr key={l.description} className="border-b border-ta-grey-150">
                 <td className="py-1.5">{l.description}</td>
                 <td className="text-right">{rate !== undefined ? fmtAmt(rate) : '—'}</td>
-                <td className={clsx('text-right', rate !== undefined && rate !== l.unitPrice && 'font-bold')}>{fmtAmt(l.unitPrice)}</td>
+                <td className={clsx('text-right', rate !== undefined && rate !== l.unitPrice && 'font-semibold')}>{fmtAmt(l.unitPrice)}</td>
                 <td className="text-right">{conf !== null ? fmtQty(conf, l.unit) : '—'}</td>
-                <td className={clsx('text-right', !qtyOk && 'font-bold')}>{fmtQty(l.qty, l.unit)}</td>
+                <td className={clsx('text-right', !qtyOk && 'font-semibold')}>{fmtQty(l.qty, l.unit)}</td>
                 <td className="text-right"><Dot className={qtyOk ? 'bg-ta-green' : 'bg-ta-orange-deep'} /></td>
               </tr>
             );
@@ -86,12 +86,12 @@ export function PoBalance({ po, invoice }: { po: PurchaseOrder; invoice: Invoice
   const over = b.remainingAfter < 0;
   return (
     <div className="mt-3 rounded-card border border-ta-grey-200 p-3">
-      <div className="mb-2 text-[13px] font-bold text-ta-charcoal">PO balance · {po.id}</div>
+      <div className="mb-2 text-sm font-semibold text-ta-charcoal">PO balance · {po.id}</div>
       <ProgressBar height={10} segments={[
         { pct: b.consumedPct, className: 'bg-ta-charcoal', label: 'Consumed so far' },
         { pct: b.thisPct, className: over ? 'bg-ta-orange-deep' : 'bg-ta-orange', label: 'This invoice' },
       ]} />
-      <div className="mt-2 grid grid-cols-3 text-[13px]">
+      <div className="mt-2 grid grid-cols-3 text-sm">
         <div><span className="mr-1 inline-block h-2 w-2 rounded-full bg-ta-charcoal" />Consumed so far<br /><b>{fmtMoney(b.consumed, po.currency, 2)}</b></div>
         <div><span className="mr-1 inline-block h-2 w-2 rounded-full bg-ta-orange" />This invoice<br /><b>{fmtMoney(b.thisInvoice, po.currency, 2)}</b></div>
         <div>

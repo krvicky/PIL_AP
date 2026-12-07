@@ -86,6 +86,13 @@ Roughly **75% white, 15% greys/black text, 10% orange**. If a screen looks predo
 
 ## 3. Typography
 
+> **Approved deviations for the Invoice Audit Workbench (December 2026).** Calibri and Carlito read poorly on screen, so this app uses:
+> - Body text: **IBM Plex Sans** (400, 500 and 600). IDs: **IBM Plex Mono** 500. Numbers use tabular figures.
+> - A named type scale: caption 12/16, sm 13/20, base 14/22, md 16/24, lg 22/30, xl 28/36, 2xl 32/40, display 44/52.
+> - White cards with a hairline `#EBEBEB` border on a `#F5F5F5` canvas, in place of the §4.2 grey cards. Table headers are light grey (`#F5F5F5`) with uppercase caption labels, in place of the charcoal header bars.
+>
+> Everything else in this guide still applies: Poppins titles, the colours, status colours, the workflow legend, and Arial in diagrams.
+
 The deck uses three typefaces, each with a clear role.
 
 | Role | Font | Weight | Notes |

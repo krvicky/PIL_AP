@@ -1,24 +1,60 @@
-import { Sparkles } from 'lucide-react';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Card, Chip, DataTable, Dot, HeaderBar, HighlightCard, KpiTile, PageHeader, ProgressBar } from '../../components/ui';
+import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react';
+import { useMemo, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { AgentBanner, AgentCard } from '../../components/agent/Agent';
+import { Card, Chip, DataTable, Dot, KpiTile, PageHeader, ProgressBar, Select } from '../../components/ui';
+import { EXCEPTION_CATEGORIES } from '../../data/checks';
+import { DEMO_TODAY_ISO } from '../../data/demoClock';
 import { fmtDate, fmtMoney, fmtNum } from '../../format';
-import { currentTier, daysUntil, DEMO_TODAY, isAllPass } from '../../store/selectors';
+import {
+  cashView, DEFAULT_MONTH, discountWatch, exceptionAgeing, expiringContracts, MONTHS, monthStats, pctChange, poForecast,
+  prevMonth, splitRows, type MonthKey,
+} from '../../store/insights';
 import { useStore } from '../../store/useStore';
 
-const AXIS = { fontSize: 12, fill: '#595959', fontFamily: 'Calibri, Carlito, sans-serif' };
-const k = (n: number) => `${Math.round(n / 1000)}k`;
+// Guide §7: single series orange, previous period muted grey, #EBEBEB gridlines, 12px #595959 axis labels.
+const ORANGE = '#F7901D';
+const MUTED = '#D3D3D3';
+const GRID = '#EBEBEB';
+const AXIS = { fontSize: 12, fill: '#595959', fontFamily: '"IBM Plex Sans", Arial, sans-serif' };
+const k = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(2)}M` : `${Math.round(n / 1000)}k`);
+const pct = (n: number) => `${Math.round(n * 100)}%`;
+const usd = (n: number) => fmtMoney(n, 'USD', 0);
 
-function ChartCard({ title, data }: { title: string; data: { name: string; value: number }[] }) {
+/** Value change against last month. `good` says which direction is an improvement. */
+function Delta({ cur, prev, good = 'up', unit }: { cur: number; prev?: number; good?: 'up' | 'down' | 'neutral'; unit?: 'pts' }) {
+  if (prev === undefined) return <span className="text-caption text-ta-grey-600">No previous month</span>;
+  const change = unit === 'pts' ? (cur - prev) * 100 : pctChange(cur, prev);
+  if (change === null) return <span className="text-caption text-ta-grey-600">{cur ? 'New this month' : 'No change'}</span>;
+  const flat = Math.abs(change) < (unit === 'pts' ? 0.5 : 0.005);
+  const up = change > 0;
+  const better = good === 'neutral' || flat ? null : (good === 'up') === up;
+  const Icon = flat ? Minus : up ? ArrowUpRight : ArrowDownRight;
+  const color = better === null ? 'text-ta-grey-700' : better ? 'text-ta-green' : 'text-ta-orange-deep';
+  const label = unit === 'pts' ? `${up ? '+' : ''}${change.toFixed(1)} pts` : `${up ? '+' : ''}${(change * 100).toFixed(1)}%`;
+  return (
+    <span className={`inline-flex items-center gap-0.5 whitespace-nowrap text-caption font-medium ${color}`}>
+      <Icon size={13} /> {label}
+    </span>
+  );
+}
+
+function SplitChart({ title, rows, prevLabel, curLabel, height = 200, money = true }: {
+  title: string; rows: { name: string; current: number; previous: number }[]; prevLabel?: string; curLabel: string; height?: number; money?: boolean;
+}) {
   return (
     <Card title={title}>
-      <div className="h-[220px]">
+      <div style={{ height }}>
         <ResponsiveContainer>
-          <BarChart data={data} layout="vertical" margin={{ left: 10, right: 20 }}>
-            <CartesianGrid horizontal={false} stroke="#EBEBEB" />
-            <XAxis type="number" tick={AXIS} tickFormatter={k} axisLine={false} tickLine={false} />
-            <YAxis type="category" dataKey="name" tick={AXIS} width={150} axisLine={false} tickLine={false} />
-            <Tooltip formatter={(v: number) => fmtMoney(v)} cursor={{ fill: '#FEF5EC' }} />
-            <Bar dataKey="value" fill="#F7901D" barSize={14} radius={[0, 2, 2, 0]} isAnimationActive={false} />
+          <BarChart data={rows} layout="vertical" margin={{ left: 0, right: 16 }} barGap={2}>
+            <CartesianGrid horizontal={false} stroke={GRID} />
+            <XAxis type="number" tick={AXIS} tickFormatter={money ? k : undefined} axisLine={false} tickLine={false} allowDecimals={false} />
+            <YAxis type="category" dataKey="name" tick={AXIS} width={128} axisLine={false} tickLine={false} interval={0} />
+            <Tooltip formatter={(v: number) => (money ? usd(v) : v)} cursor={{ fill: '#FEF5EC' }} />
+            <Legend iconSize={10} wrapperStyle={AXIS} />
+            {prevLabel && <Bar name={prevLabel} dataKey="previous" fill={MUTED} barSize={8} isAnimationActive={false} />}
+            <Bar name={curLabel} dataKey="current" fill={ORANGE} barSize={8} isAnimationActive={false} />
           </BarChart>
         </ResponsiveContainer>
       </div>
@@ -26,128 +62,232 @@ function ChartCard({ title, data }: { title: string; data: { name: string; value
   );
 }
 
+const Section = ({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) => (
+  <section className="mt-8">
+    <h2 className="font-display text-lg font-medium">{title}</h2>
+    {sub && <p className="text-sm text-ta-grey-700">{sub}</p>}
+    <div className="mt-3">{children}</div>
+  </section>
+);
+
 export function Insights() {
-  const { invoices, suppliers, contracts, purchaseOrders, cases } = useStore();
+  const { invoices, suppliers, contracts, purchaseOrders } = useStore();
+  const [month, setMonth] = useState<MonthKey>(DEFAULT_MONTH);
+  const input = useMemo(() => ({ invoices, suppliers, contracts, purchaseOrders }), [invoices, suppliers, contracts, purchaseOrders]);
+  const prevKey = prevMonth(month);
+  const cur = useMemo(() => monthStats(input, month), [input, month]);
+  const prev = useMemo(() => (prevKey ? monthStats(input, prevKey) : undefined), [input, prevKey]);
+  const m = MONTHS.find((x) => x.key === month)!;
+  const pm = MONTHS.find((x) => x.key === prevKey);
+  const supplier = (id: string) => suppliers.find((s) => s.id === id);
 
-  const checked = invoices.filter((i) => i.status !== 'processing');
-  const touchless = checked.filter(isAllPass).length;
-  const atRisk = invoices.filter((i) => i.status === 'needs_action' || i.status === 'escalated').reduce((a, i) => a + i.amount, 0);
-  const openCases = cases.filter((c) => !c.decision).length;
-  const overbilling = invoices.reduce((a, i) => a + (i.overbilledAmount ?? 0), 0);
-  const overbilledCount = invoices.filter((i) => i.overbilledAmount).length;
-
-  const sum = (key: (i: (typeof invoices)[number]) => string) => {
-    const m = new Map<string, number>();
-    invoices.forEach((i) => m.set(key(i), (m.get(key(i)) ?? 0) + i.amount));
-    return [...m.entries()].map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
-  };
-  const bySupplier = sum((i) => suppliers.find((s) => s.id === i.supplierId)?.name ?? i.supplierId);
-  const byPort = sum((i) => i.port);
-
-  const renewals = contracts
-    .filter((c) => c.status !== 'draft' && daysUntil(c.validTo) <= 90 && daysUntil(c.validTo) >= -30)
-    .sort((a, b) => a.validTo.localeCompare(b.validTo));
-
-  const forecast = purchaseOrders.map((po) => {
-    const months = Math.max(1, (DEMO_TODAY.getTime() - new Date(po.createdAt).getTime()) / (30 * 86_400_000));
-    const burn = po.consumedValue / months;
-    const remaining = po.value - po.consumedValue;
-    const monthsLeft = burn > 0 ? remaining / burn : Infinity;
-    const runOut = new Date(DEMO_TODAY.getTime() + monthsLeft * 30 * 86_400_000);
-    const pending = invoices
-      .filter((i) => i.poId === po.id && (i.status === 'needs_action' || i.status === 'escalated' || i.status === 'processing'))
-      .reduce((a, i) => a + i.amount, 0);
-    return { po, burn, remaining, monthsLeft, runOut, pending, exceeded: pending > remaining };
-  }).sort((a, b) => a.monthsLeft - b.monthsLeft);
-  const soon = forecast.filter((f) => f.monthsLeft < 1);
+  const topSuppliers = [...cur.bySupplier.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([id, spend]) => ({
+    id, spend, share: cur.value ? spend / cur.value : 0, prev: prev ? prev.bySupplier.get(id) ?? 0 : undefined,
+  }));
+  const categoryRows = EXCEPTION_CATEGORIES.map((c) => ({ name: c, current: cur.byCategory[c], previous: prev?.byCategory[c] ?? 0 }));
+  const ageing = exceptionAgeing(input);
+  const cash = cashView(input);
+  const expiring = expiringContracts(input);
+  const forecast = poForecast(input);
   const exceeded = forecast.filter((f) => f.exceeded);
-  const supplierOf = (id: string) => suppliers.find((s) => s.id === id);
+  const soon = forecast.filter((f) => !f.exceeded && f.monthsLeft < 1);
+  const tiers = discountWatch(input);
+  const expiring60 = expiring[0].list.length + expiring[1].list.length;
+  const valueChange = pctChange(cur.value, prev?.value);
 
-  const tiers = contracts
-    .filter((c) => c.status !== 'draft' && c.status !== 'expired')
-    .map((c) => ({ c, ...currentTier(c) }))
-    .filter((t) => t.next || t.tier.discountPct > 0)
-    .sort((a, b) => Number(!!a.next) - Number(!!b.next) || b.progressPct - a.progressPct);
+  const narrative = [
+    `${fmtNum(cur.processed)} invoices worth ${usd(cur.value)}${valueChange !== null && pm ? ` (${valueChange >= 0 ? '+' : ''}${(valueChange * 100).toFixed(1)}% on ${pm.short})` : ''}. `
+      + `${pct(cur.touchlessRate)} cleared with no human touch; average time to the Payables queue ${cur.cycleDays.toFixed(1)} days.`,
+    `Agents caught ${fmtMoney(cur.overbilling, 'USD', 2)} of overbilling on ${cur.overbilledInvoices} invoice${cur.overbilledInvoices === 1 ? '' : 's'} `
+      + `and blocked ${cur.duplicates} duplicate${cur.duplicates === 1 ? '' : 's'} (${usd(cur.duplicateValue)}).`
+      + (exceeded.length ? ` PO ${exceeded.map((f) => f.po.id).join(' and ')} ${exceeded.length === 1 ? 'is' : 'are'} already exceeded by pending invoices.` : '')
+      + (expiring60 ? ` ${expiring60} contract${expiring60 === 1 ? '' : 's'} expire within 60 days.` : ''),
+  ];
 
   return (
     <div>
-      <PageHeader title="Insights" subtitle="Spend, contract and PO health across all suppliers." />
-      <div className="grid grid-cols-5 gap-4">
-        <KpiTile value={`${checked.length ? Math.round((touchless / checked.length) * 100) : 0}%`} label="Touchless rate" sub={`${touchless} of ${checked.length} invoices passed all checks`} />
-        <KpiTile value={fmtNum(invoices.length)} label="Invoices this period" />
-        <KpiTile value={openCases} label="Open manager cases" />
-        <KpiTile value={fmtMoney(atRisk)} label="Value awaiting a decision" />
-        <KpiTile value={fmtMoney(overbilling, 'USD', 2)} label="Overbilling caught by agents" sub={`${overbilledCount} invoices with billed amounts above what is due`} />
-      </div>
+      <PageHeader
+        title="Insights"
+        subtitle={`Accounts payable by invoice month${pm ? `, compared with ${pm.label.replace(' (month to date)', '')}` : ''}.`}
+        actions={
+          <Select value={month} onChange={(e) => setMonth(e.target.value as MonthKey)} className="w-72" aria-label="Month">
+            {MONTHS.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
+          </Select>
+        }
+      />
+      <AgentBanner headline={`${m.label}: agent summary`} narration={narrative} />
 
-      <div className="mt-6 grid grid-cols-2 gap-5">
-        <ChartCard title="Invoice value by supplier" data={bySupplier} />
-        <ChartCard title="Invoice value by geography" data={byPort} />
+      {/* KPI row */}
+      <div className="mt-5 grid grid-cols-6 gap-3">
+        <KpiTile compact label="Invoices processed" value={fmtNum(cur.processed)} sub={<Delta cur={cur.processed} prev={prev?.processed} good="neutral" />} />
+        <KpiTile compact label="Total invoice value" value={`$${k(cur.value)}`} sub={<Delta cur={cur.value} prev={prev?.value} good="neutral" />} />
+        <KpiTile compact label="Touchless rate" value={pct(cur.touchlessRate)} sub={<Delta cur={cur.touchlessRate} prev={prev?.touchlessRate} unit="pts" />} />
+        <KpiTile compact label="First-pass match" value={pct(cur.firstPassRate)} sub={<Delta cur={cur.firstPassRate} prev={prev?.firstPassRate} unit="pts" />} />
+        <KpiTile compact label="Avg cycle time" value={`${cur.cycleDays.toFixed(1)} days`} sub={<Delta cur={cur.cycleDays} prev={prev?.cycleDays} good="down" />} />
+        <KpiTile compact label="Open exceptions" value={fmtNum(cur.openExceptions)} sub={<Delta cur={cur.openExceptions} prev={prev?.openExceptions} good="down" />} />
       </div>
+      <p className="mt-1.5 text-caption text-ta-grey-600">
+        Arrows compare with {pm ? pm.label.replace(' (month to date)', '') : 'the previous month'}. Green is better, orange is worse. Cycle time is receipt to Payables queue; open exceptions are counted at month end.
+      </p>
 
-      <div className="mt-6 grid grid-cols-12 gap-5">
-        <div className="col-span-8">
-          <HeaderBar tier="secondary" className="mb-3">PO exhaustion forecast</HeaderBar>
-          <DataTable rows={forecast.slice(0, 8)} rowKey={(f) => f.po.id} columns={[
-            { key: 'po', header: 'PO', render: (f) => <b>{f.po.id}</b> },
-            { key: 's', header: 'Supplier · port', render: (f) => <>{supplierOf(f.po.supplierId)?.name}<div className="text-[12px] text-ta-grey-700">{supplierOf(f.po.supplierId)?.port}{f.po.blanket ? ' · blanket PO' : ''}</div></> },
-            { key: 'r', header: 'Remaining', align: 'right', render: (f) => fmtMoney(f.remaining) },
-            { key: 'b', header: 'Monthly burn', align: 'right', render: (f) => fmtMoney(f.burn) },
-            { key: 'p', header: 'Pending invoices', align: 'right', render: (f) => (f.pending ? <span className={f.exceeded ? 'font-bold text-ta-orange-deep' : ''}>{fmtMoney(f.pending, 'USD', 2)}</span> : '—') },
-            {
-              key: 'o', header: 'Runs out', render: (f) => f.exceeded ? <Chip><Dot className="bg-ta-orange-deep" />Exceeded now</Chip> : (
-                <Chip><Dot className={f.monthsLeft < 1 ? 'bg-ta-orange-deep' : f.monthsLeft < 2 ? 'bg-ta-yellow' : 'bg-ta-green'} />{fmtDate(f.runOut.toISOString())}</Chip>
-              ),
-            },
-          ]} />
+      {/* Spend, savings, cash */}
+      <div className="mt-5 grid grid-cols-12 gap-5">
+        <div className="col-span-7">
+          <Card title="Top suppliers by spend">
+            <DataTable rows={topSuppliers} rowKey={(r) => r.id} columns={[
+              { key: 's', header: 'Supplier', render: (r) => supplier(r.id)?.name },
+              { key: 'v', header: 'Spend', align: 'right', render: (r) => usd(r.spend) },
+              { key: 'sh', header: 'Share', align: 'right', render: (r) => pct(r.share) },
+              { key: 'd', header: `vs ${pm?.short ?? 'prev'}`, align: 'right', render: (r) => <Delta cur={r.spend} prev={r.prev} good="neutral" /> },
+            ]} />
+          </Card>
         </div>
-        <div className="col-span-4">
-          <HighlightCard title={<span className="flex items-center gap-2"><Sparkles size={16} className="text-ta-orange" /> AI forecast summary</span>}>
-            {exceeded.map((f) => (
-              <p key={f.po.id} className="mb-2 text-[14px]">
-                <b>PO {f.po.id}</b> ({supplierOf(f.po.supplierId)?.name}, {supplierOf(f.po.supplierId)?.port}) is already exceeded:
-                pending invoices of {fmtMoney(f.pending, 'USD', 2)} against {fmtMoney(f.remaining, 'USD', 2)} remaining,
-                {' '}{fmtMoney(f.pending - f.remaining, 'USD', 2)} over.
-              </p>
-            ))}
-            <p className="text-[14px]">
-              {soon.length} PO{soon.length === 1 ? '' : 's'} will run out within a month at the current burn rate
-              {soon.length ? `: ${soon.map((f) => f.po.id).join(', ')}.` : '.'} Raise top-ups now to avoid invoices stopping at 3-way match.
-            </p>
-            <p className="mt-2 text-[12px] italic text-ta-grey-700">Templated narrative for the demo.</p>
-          </HighlightCard>
-        </div>
-      </div>
-
-      <div className="mt-6 grid grid-cols-2 gap-5">
-        <div>
-          <HeaderBar tier="tertiary" className="mb-3">Contracts due for renewal</HeaderBar>
-          <DataTable rows={renewals} rowKey={(c) => c.id} empty="None in the next 90 days." columns={[
-            { key: 'id', header: 'Contract', render: (c) => <b>{c.id}</b> },
-            { key: 's', header: 'Supplier', render: (c) => suppliers.find((s) => s.id === c.supplierId)?.name },
-            { key: 'to', header: 'Ends', render: (c) => fmtDate(c.validTo) },
-            { key: 'd', header: 'Days left', align: 'right', render: (c) => daysUntil(c.validTo) },
-          ]} />
-        </div>
-        <div>
-          <HeaderBar tier="tertiary" className="mb-3">Volume-discount threshold tracker</HeaderBar>
-          <Card>
-            <ul className="space-y-3">
-              {tiers.map(({ c, next, tier, progressPct }) => (
-                <li key={c.id}>
-                  <div className="flex justify-between text-[13px]">
-                    <span><b>{suppliers.find((s) => s.id === c.supplierId)?.name}</b> · {c.serviceType}</span>
-                    {next
-                      ? <span className="text-ta-grey-700">{fmtNum(c.volumeYtd)} / {fmtNum(next.fromQty)} {c.volumeUnit ?? ''} → {next.discountPct}%</span>
-                      : <Chip><Dot className="bg-ta-green" />Tier reached · {tier.discountPct}% · {fmtNum(c.volumeYtd)} {c.volumeUnit ?? ''}</Chip>}
-                  </div>
-                  <ProgressBar className="mt-1" segments={[{ pct: progressPct, className: 'bg-ta-orange' }]} />
-                </li>
+        <div className="col-span-5 space-y-5">
+          <Card title="Overbilling caught and duplicates blocked">
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <div className="label-caps">Overbilling caught</div>
+                <div className="num font-display text-xl font-medium text-ta-orange">{fmtMoney(cur.overbilling, 'USD', 2)}</div>
+                <div className="text-caption text-ta-grey-700">{cur.overbilledInvoices} invoice{cur.overbilledInvoices === 1 ? '' : 's'}</div>
+                <Delta cur={cur.overbilling} prev={prev?.overbilling} good="neutral" />
+              </div>
+              <div>
+                <div className="label-caps">Duplicates blocked</div>
+                <div className="num font-display text-xl font-medium text-ta-orange">{cur.duplicates}</div>
+                <div className="text-caption text-ta-grey-700">{usd(cur.duplicateValue)} not paid twice</div>
+                <Delta cur={cur.duplicates} prev={prev?.duplicates} good="neutral" />
+              </div>
+            </div>
+          </Card>
+          <Card title="Cash view" actions={<span className="text-caption text-ta-grey-700">Unpaid, as of {fmtDate(DEMO_TODAY_ISO)}</span>}>
+            <div className="grid grid-cols-4 gap-3">
+              {cash.map((c) => (
+                <div key={c.label}>
+                  <div className="label-caps">{c.label}</div>
+                  <div className={`num font-display text-md font-medium ${c.label === 'Overdue' && c.count ? 'text-ta-orange-deep' : 'text-black'}`}>${k(c.value)}</div>
+                  <div className="text-caption text-ta-grey-700">{c.count} invoice{c.count === 1 ? '' : 's'}</div>
+                </div>
               ))}
-            </ul>
+            </div>
+            <Link to="/manager/payables" className="mt-3 inline-block text-sm font-medium text-ta-orange hover:underline">Open Payables queue</Link>
           </Card>
         </div>
       </div>
+
+      {/* Exceptions */}
+      <div className="mt-5 grid grid-cols-12 gap-5">
+        <div className="col-span-7">
+          <SplitChart title="Exceptions by category (invoices)" rows={categoryRows} curLabel={m.short} prevLabel={pm?.short} height={230} money={false} />
+        </div>
+        <div className="col-span-5">
+          <Card title="Exception ageing" actions={<span className="text-caption text-ta-grey-700">Open now</span>}>
+            <div className="space-y-3">
+              {ageing.map((a) => {
+                const max = Math.max(1, ...ageing.map((x) => x.count));
+                return (
+                  <div key={a.name}>
+                    <div className="flex justify-between text-sm"><span>{a.name}</span><span className="num">{a.count} · {usd(a.value)}</span></div>
+                    <ProgressBar className="mt-1" segments={[{ pct: (a.count / max) * 100, className: 'bg-ta-orange' }]} />
+                  </div>
+                );
+              })}
+            </div>
+            <Link to="/manager/exceptions" className="mt-3 inline-block text-sm font-medium text-ta-orange hover:underline">Open exceptions</Link>
+          </Card>
+        </div>
+      </div>
+
+      {/* Splits */}
+      <Section title="Where the spend goes">
+        <div className="grid grid-cols-3 gap-5">
+          <SplitChart title="By port" rows={splitRows(cur.byPort, prev?.byPort)} curLabel={m.short} prevLabel={pm?.short} />
+          <SplitChart title="By supplier category" rows={splitRows(cur.byType, prev?.byType)} curLabel={m.short} prevLabel={pm?.short} />
+          <SplitChart title="By intake channel" rows={splitRows(cur.byChannel, prev?.byChannel, ['EDI', 'Email', 'SharePoint', 'Manual'])} curLabel={m.short} prevLabel={pm?.short} />
+        </div>
+      </Section>
+
+      {/* Commercial watchlist (as of today) */}
+      <Section title="Commercial watchlist" sub={`As of ${fmtDate(DEMO_TODAY_ISO)}.`}>
+        <div className="grid grid-cols-12 gap-5">
+          <div className="col-span-8">
+            <Card title="POs forecast to run out">
+              <DataTable rows={forecast.slice(0, 6)} rowKey={(f) => f.po.id} columns={[
+                { key: 'po', header: 'PO', render: (f) => <span className="id-text">{f.po.id}</span> },
+                { key: 's', header: 'Supplier · port', render: (f) => <>{supplier(f.po.supplierId)?.name}<div className="text-caption text-ta-grey-700">{supplier(f.po.supplierId)?.port}{f.po.blanket ? ' · blanket PO' : ''}</div></> },
+                { key: 'r', header: 'Remaining', align: 'right', render: (f) => usd(f.remaining) },
+                { key: 'p', header: 'Pending', align: 'right', render: (f) => (f.pending ? <span className={f.exceeded ? 'font-semibold text-ta-orange-deep' : ''}>{usd(f.pending)}</span> : '—') },
+                {
+                  key: 'o', header: 'Projected run-out', render: (f) => (
+                    <>
+                      {f.exceeded
+                        ? <Chip><Dot className="bg-ta-orange-deep" />Exceeded now</Chip>
+                        : <Chip><Dot className={f.monthsLeft < 1 ? 'bg-ta-orange-deep' : f.monthsLeft < 2 ? 'bg-ta-yellow' : 'bg-ta-green'} />{fmtDate(f.runOut.toISOString())}</Chip>}
+                      <div className="mt-0.5 whitespace-nowrap text-caption text-ta-grey-700">Run rate {usd(f.burn)}/mo</div>
+                    </>
+                  ),
+                },
+              ]} />
+            </Card>
+          </div>
+          <div className="col-span-4">
+            <AgentCard title="Agent note · PO run-out">
+              {exceeded.map((f) => (
+                <p key={f.po.id} className="mb-2">
+                  <span className="id-text">PO {f.po.id}</span> ({supplier(f.po.supplierId)?.name}, {supplier(f.po.supplierId)?.port}) is already exceeded:
+                  {' '}{fmtMoney(f.pending, 'USD', 2)} pending against {fmtMoney(f.remaining, 'USD', 2)} left, {fmtMoney(f.pending - f.remaining, 'USD', 2)} over.
+                </p>
+              ))}
+              <p>{soon.length} more PO{soon.length === 1 ? '' : 's'} will run out within a month at the current run rate{soon.length ? ` (${soon.map((f) => f.po.id).join(', ')})` : ''}. Raise top-ups now so invoices don’t stop at the 3-way match.</p>
+            </AgentCard>
+          </div>
+
+          <div className="col-span-8">
+            <Card title="Contracts expiring">
+              <div className="grid grid-cols-3 gap-4">
+                {expiring.map((b) => (
+                  <div key={b.label}>
+                    <div className="label-caps mb-1">{b.label} · {b.list.length}</div>
+                    {b.list.length === 0 && <div className="text-sm text-ta-grey-600">None</div>}
+                    {b.list.map(({ c, days }) => (
+                      <Link key={c.id} to={`/admin/contracts/${c.id}`} className="mb-1.5 block rounded-bar border border-ta-grey-150 px-2 py-1.5 text-sm hover:bg-ta-tint-2">
+                        <span className="id-text">{c.id}</span>
+                        <div className="text-caption text-ta-grey-700">{supplier(c.supplierId)?.name} · {fmtDate(c.validTo)} · {days} days</div>
+                      </Link>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </Card>
+          </div>
+          <div className="col-span-4">
+            <AgentCard title="Agent note · renewals">
+              <p>
+                {expiring60} contract{expiring60 === 1 ? '' : 's'} expire within 60 days. Start with the busiest suppliers so their invoices keep matching against valid rates.
+                {' '}The Gulf Inland Haulage fuel surcharge (USD 310.00 per TEU) ends on 31 Dec 2026: confirm an extension or let it lapse.
+              </p>
+            </AgentCard>
+          </div>
+
+          <div className="col-span-12">
+            <Card title="Volume-discount tiers reached or within 10%">
+              <div className="grid grid-cols-2 gap-x-8 gap-y-3">
+                {tiers.map(({ c, next, tier, progressPct }) => (
+                  <div key={c.id}>
+                    <div className="flex items-center justify-between text-sm">
+                      <span><span className="font-medium">{supplier(c.supplierId)?.name}</span> · {c.serviceType}</span>
+                      {next
+                        ? <span className="text-ta-grey-700">{fmtNum(c.volumeYtd)} / {fmtNum(next.fromQty)} {c.volumeUnit ?? ''} → {next.discountPct}%</span>
+                        : <Chip><Dot className="bg-ta-green" />Tier reached · {tier.discountPct}% · {fmtNum(c.volumeYtd)} {c.volumeUnit ?? ''}</Chip>}
+                    </div>
+                    <ProgressBar className="mt-1" segments={[{ pct: progressPct, className: 'bg-ta-orange' }]} />
+                  </div>
+                ))}
+                {tiers.length === 0 && <div className="text-sm text-ta-grey-600">No suppliers close to a tier.</div>}
+              </div>
+            </Card>
+          </div>
+        </div>
+      </Section>
     </div>
   );
 }

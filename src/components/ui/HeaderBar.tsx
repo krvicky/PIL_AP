@@ -9,7 +9,7 @@ export function HeaderBar({ tier = 'secondary', icon: Icon, children, className 
   tier?: keyof typeof TIER; icon?: LucideIcon; children: ReactNode; className?: string;
 }) {
   return (
-    <div className={clsx('inline-flex items-center gap-2 rounded-bar px-3.5 py-1.5 font-body text-base font-bold text-white', TIER[tier], className)}>
+    <div className={clsx('inline-flex items-center gap-2 rounded-bar px-3 py-1 font-body text-sm font-semibold text-white', TIER[tier], className)}>
       {Icon && <Icon size={16} strokeWidth={2} />}
       {children}
     </div>

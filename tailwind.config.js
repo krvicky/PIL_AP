@@ -22,12 +22,25 @@ export default {
     },
     fontFamily: {
       display: ['Poppins', 'Segoe UI', 'sans-serif'],
-      body: ['Calibri', 'Carlito', 'Segoe UI', 'Arial', 'sans-serif'],
+      // Deviation from the guide (approved 2026-12): Calibri/Carlito read poorly on screen.
+      body: ['"IBM Plex Sans"', 'Segoe UI', 'Arial', 'sans-serif'],
+      mono: ['"IBM Plex Mono"', 'Consolas', 'monospace'],
       diagram: ['Arial', 'Helvetica Neue', 'Helvetica', 'sans-serif'],
     },
+    // Named type scale (replaces ad-hoc px sizes). [size, line-height]
+    fontSize: {
+      caption: ['12px', { lineHeight: '16px' }],
+      sm: ['13px', { lineHeight: '20px' }],
+      base: ['14px', { lineHeight: '22px' }],
+      md: ['16px', { lineHeight: '24px' }],
+      lg: ['22px', { lineHeight: '30px' }],
+      xl: ['28px', { lineHeight: '36px' }],
+      '2xl': ['32px', { lineHeight: '40px' }],
+      display: ['44px', { lineHeight: '52px' }],
+    },
     extend: {
-      borderRadius: { bar: '4px', card: '6px', hero: '12px' },
-      boxShadow: { float: '0 2px 8px rgba(0,0,0,0.08)' },
+      borderRadius: { bar: '6px', card: '10px', hero: '12px' },
+      boxShadow: { float: '0 4px 16px rgba(0,0,0,0.08)', card: '0 1px 2px rgba(0,0,0,0.04)' },
     },
   },
   plugins: [],

@@ -1,9 +1,10 @@
 import type {
-  GoodsReceipt, Invoice, InvoiceLine, InvoiceSourceType, InvoiceStatus, Port, PurchaseOrder, SuggestedAction, Supplier,
+  AgentVerdict, GoodsReceipt, Invoice, InvoiceLine, InvoiceSourceType, InvoiceStatus, Port, PurchaseOrder, SuggestedAction, Supplier,
 } from '../types';
 import {
   assembleChecks, buildLaterChecks, CHECK_STAGES, completenessChecks, RECEIPT_DOC_TYPE, stageOutcome, type CheckOverrides,
 } from './checks';
+import { addDays, addMinutes } from './demoClock';
 import { VESSELS } from './names';
 
 type LineSpec = [description: string, qty: number, unit: string, unitPrice: number];
@@ -38,6 +39,19 @@ export interface InvoiceSpec {
   suggest?: SuggestedAction;
   hero?: number;
   overbilled?: number;
+  /** Header fields not printed on the invoice image, and where the agents took them from. */
+  sources?: Invoice['fieldSources'];
+  verdict?: AgentVerdict;
+  // Generated history: how the invoice was resolved.
+  historical?: boolean;
+  clearedBy?: Invoice['clearedBy'];
+  clearedByName?: string;
+  clearedAt?: string;
+  closedAt?: string;
+  paidOn?: string;
+  comment?: { by: string; text: string; at: string };
+  /** History: a completeness failure that an analyst overrode with this comment; later stages then ran. */
+  overridden?: string;
 }
 
 export interface BuildContext {
@@ -47,7 +61,7 @@ export interface BuildContext {
 
 const PASS_SUGGEST: SuggestedAction = {
   action: 'approve',
-  rationale: 'All four checks passed. Safe to release to the payment queue.',
+  rationale: 'All four checks passed. Safe to release to the Payables queue.',
 };
 
 export const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -86,6 +100,11 @@ export function buildInvoice(s: InvoiceSpec, ctx: BuildContext, seq: number): { 
     };
   }
 
+  // Hero invoice images print neither a tax ID nor a service date: the agents take them from the
+  // supplier master and the receipt document.
+  const fieldSources: Invoice['fieldSources'] = s.hero
+    ? { supplierTaxId: 'supplier master', ...(grn ? { serviceDate: `${grn.docType} ${grn.id}` } : {}), ...s.sources }
+    : s.sources;
   const header = {
     poId: s.po,
     contractId: s.contract ?? po?.contractId ?? '',
@@ -95,8 +114,16 @@ export function buildInvoice(s: InvoiceSpec, ctx: BuildContext, seq: number): { 
     serviceDate,
     supplierTaxId: s.taxId ?? supplier.taxId,
     currency: po?.currency ?? 'USD',
+    fieldSources,
   };
-  const { checks, deferred } = assembleChecks(completenessChecks(header, supplier.type), buildLaterChecks(s.checks));
+  let { checks, deferred } = assembleChecks(completenessChecks(header, supplier.type), buildLaterChecks(s.checks));
+  if (s.overridden && deferred) {
+    checks = {
+      completeness: checks.completeness.map((c) => (c.result === 'fail' ? { ...c, result: 'review' as const, reason: `Overridden by analyst: ${s.overridden}` } : c)),
+      ...deferred,
+    };
+    deferred = undefined;
+  }
   const allPass = CHECK_STAGES.every((st) => stageOutcome(checks[st]) === 'pass');
 
   const invoice: Invoice = {
@@ -117,9 +144,17 @@ export function buildInvoice(s: InvoiceSpec, ctx: BuildContext, seq: number): { 
     checks,
     deferredChecks: deferred,
     suggestedAction: s.suggest ?? PASS_SUGGEST,
-    comments: [],
+    comments: s.comment ? [s.comment] : [],
     hero: s.hero,
-    clearedBy: s.status === 'payment_queue' && allPass ? 'agents' : undefined,
+    clearedBy: s.clearedBy ?? (s.status === 'payables_queue' && allPass ? 'agents' : undefined),
+    clearedByName: s.clearedByName ?? (s.clearedBy ? undefined : s.status === 'payables_queue' && allPass ? 'Agents' : undefined),
+    // Agents clear a clean invoice a few minutes after it arrives.
+    clearedAt: s.clearedAt ?? (s.status === 'payables_queue' && allPass ? addMinutes(s.recv, 4 + (seq % 9)) : undefined),
+    closedAt: s.closedAt,
+    dueDate: addDays(invoiceDate, 30),
+    paidOn: s.paidOn,
+    verdict: s.verdict,
+    historical: s.historical,
     overbilledAmount: s.overbilled,
   };
   return { invoice, grn };
@@ -140,31 +175,31 @@ export function buildInvoices(specs: InvoiceSpec[], ctx: BuildContext) {
 
 export const backgroundSpecs: InvoiceSpec[] = [
   // ---------- All-pass invoices ----------
-  { no: 'LGT-26-5501', sup: 'SUP-01', po: '4500012111', src: 'EDI', status: 'payment_queue', vessel: VESSELS.seaMeridian, voyage: 'SM041E', port: 'Singapore', recv: '2026-11-24T08:12:00',
+  { no: 'LGT-26-5501', sup: 'SUP-01', po: '4500012111', src: 'EDI', status: 'payables_queue', vessel: VESSELS.seaMeridian, voyage: 'SM041E', port: 'Singapore', recv: '2026-11-24T08:12:00',
     lines: [['Discharge / load (20ft)', 420, 'move', 82], ['Discharge / load (40ft)', 310, 'move', 118]] },
-  { no: 'LGT-26-5508', sup: 'SUP-01', po: '4500012111', src: 'EDI', status: 'payment_queue', vessel: VESSELS.harborCrest, voyage: 'HC118W', port: 'Singapore', recv: '2026-11-27T10:40:00',
+  { no: 'LGT-26-5508', sup: 'SUP-01', po: '4500012111', src: 'EDI', status: 'payables_queue', vessel: VESSELS.harborCrest, voyage: 'HC118W', port: 'Singapore', recv: '2026-11-27T10:40:00',
     lines: [['Discharge / load (20ft)', 380, 'move', 82], ['Discharge / load (40ft)', 260, 'move', 118]] },
-  { no: 'KBT-26-3365', sup: 'SUP-02', po: '4500012112', src: 'EDI', status: 'payment_queue', vessel: VESSELS.orientLumen, voyage: 'OL207E', port: 'Port Klang', recv: '2026-11-25T06:55:00',
+  { no: 'KBT-26-3365', sup: 'SUP-02', po: '4500012112', src: 'EDI', status: 'payables_queue', vessel: VESSELS.orientLumen, voyage: 'OL207E', port: 'Port Klang', recv: '2026-11-25T06:55:00',
     lines: [['Discharge / load (20ft)', 510, 'move', 74], ['Discharge / load (40ft)', 290, 'move', 106]] },
-  { no: 'GCS-26-0897', sup: 'SUP-03', po: '4500012113', src: 'Email', status: 'payment_queue', vessel: VESSELS.coralStrait, voyage: 'CS033W', port: 'Jebel Ali', recv: '2026-11-26T12:05:00',
+  { no: 'GCS-26-0897', sup: 'SUP-03', po: '4500012113', src: 'Email', status: 'payables_queue', vessel: VESSELS.coralStrait, voyage: 'CS033W', port: 'Jebel Ali', recv: '2026-11-26T12:05:00',
     lines: [['Agency fee per call', 1, 'call', 1450], ['Documentation', 1, 'call', 160]] },
-  { no: 'GCS-26-0904', sup: 'SUP-03', po: '4500012121', src: 'Email', status: 'payment_queue', vessel: VESSELS.equatorDawn, voyage: 'ED012E', port: 'Jebel Ali', recv: '2026-11-29T09:30:00',
+  { no: 'GCS-26-0904', sup: 'SUP-03', po: '4500012121', src: 'Email', status: 'payables_queue', vessel: VESSELS.equatorDawn, voyage: 'ED012E', port: 'Jebel Ali', recv: '2026-11-29T09:30:00',
     lines: [['Husbandry (crew change)', 2, 'event', 380]] },
-  { no: 'SMF-26-7731', sup: 'SUP-04', po: '4500012114', src: 'SharePoint', status: 'payment_queue', vessel: VESSELS.jadeHorizon, voyage: 'JH090E', port: 'Singapore', recv: '2026-11-23T15:20:00',
+  { no: 'SMF-26-7731', sup: 'SUP-04', po: '4500012114', src: 'SharePoint', status: 'payables_queue', vessel: VESSELS.jadeHorizon, voyage: 'JH090E', port: 'Singapore', recv: '2026-11-23T15:20:00',
     lines: [['VLSFO (Platts + premium)', 450, 'MT', 612], ['Barge delivery', 1, 'delivery', 950]] },
-  { no: 'SMF-26-7752', sup: 'SUP-04', po: '4500012120', src: 'SharePoint', status: 'payment_queue', vessel: VESSELS.seaMeridian, voyage: 'SM041E', port: 'Singapore', recv: '2026-12-01T11:10:00',
+  { no: 'SMF-26-7752', sup: 'SUP-04', po: '4500012120', src: 'SharePoint', status: 'payables_queue', vessel: VESSELS.seaMeridian, voyage: 'SM041E', port: 'Singapore', recv: '2026-12-01T11:10:00',
     lines: [['MGO (Platts + premium)', 60, 'MT', 784], ['Barge delivery', 1, 'delivery', 950]] },
-  { no: 'CHL-26-0441', sup: 'SUP-05', po: '4500012115', src: 'Email', status: 'payment_queue', vessel: VESSELS.coralStrait, voyage: 'CS033W', port: 'Mombasa', recv: '2026-11-28T07:45:00',
+  { no: 'CHL-26-0441', sup: 'SUP-05', po: '4500012115', src: 'Email', status: 'payables_queue', vessel: VESSELS.coralStrait, voyage: 'CS033W', port: 'Mombasa', recv: '2026-11-28T07:45:00',
     lines: [['Mombasa – Nairobi (40ft)', 18, 'trip', 1180], ['Mombasa – Nairobi (20ft)', 6, 'trip', 920]] },
-  { no: 'YSD-26-2201', sup: 'SUP-06', po: '4500012116', src: 'EDI', status: 'payment_queue', vessel: VESSELS.orientLumen, voyage: 'OL207E', port: 'Qingdao', recv: '2026-11-18T03:30:00',
+  { no: 'YSD-26-2201', sup: 'SUP-06', po: '4500012116', src: 'EDI', status: 'payables_queue', vessel: VESSELS.orientLumen, voyage: 'OL207E', port: 'Qingdao', recv: '2026-11-18T03:30:00',
     lines: [['Lift on / lift off', 240, 'lift', 28], ['Container washing', 60, 'unit', 18]] },
-  { no: 'MFL-26-1170', sup: 'SUP-07', po: '4500012117', src: 'EDI', status: 'payment_queue', vessel: VESSELS.straitsRunner, voyage: 'SR522S', port: 'Port Klang', recv: '2026-11-30T13:00:00',
+  { no: 'MFL-26-1170', sup: 'SUP-07', po: '4500012117', src: 'EDI', status: 'payables_queue', vessel: VESSELS.straitsRunner, voyage: 'SR522S', port: 'Port Klang', recv: '2026-11-30T13:00:00',
     lines: [['Slot Port Klang – Singapore (40ft)', 120, 'FEU', 220.8], ['Reefer surcharge', 14, 'unit', 90]] },
-  { no: 'KPS-26-0318', sup: 'SUP-08', po: '4500012118', src: 'Email', status: 'payment_queue', vessel: VESSELS.equatorDawn, voyage: 'ED012E', port: 'Mombasa', recv: '2026-11-22T10:15:00',
+  { no: 'KPS-26-0318', sup: 'SUP-08', po: '4500012118', src: 'Email', status: 'payables_queue', vessel: VESSELS.equatorDawn, voyage: 'ED012E', port: 'Mombasa', recv: '2026-11-22T10:15:00',
     lines: [['Agency fee per call', 1, 'call', 1250], ['Customs documentation', 1, 'call', 210]] },
-  { no: 'KBT-26-3390', sup: 'SUP-02', po: '4500012122', src: 'EDI', status: 'payment_queue', vessel: VESSELS.harborCrest, voyage: 'HC118W', port: 'Port Klang', recv: '2026-12-02T05:50:00',
+  { no: 'KBT-26-3390', sup: 'SUP-02', po: '4500012122', src: 'EDI', status: 'payables_queue', vessel: VESSELS.harborCrest, voyage: 'HC118W', port: 'Port Klang', recv: '2026-12-02T05:50:00',
     lines: [['Shifting on board', 38, 'move', 45]] },
-  { no: 'LGT-26-5526', sup: 'SUP-01', po: '4500012119', src: 'EDI', status: 'payment_queue', vessel: VESSELS.jadeHorizon, voyage: 'JH090E', port: 'Singapore', recv: '2026-12-03T08:25:00',
+  { no: 'LGT-26-5526', sup: 'SUP-01', po: '4500012119', src: 'EDI', status: 'payables_queue', vessel: VESSELS.jadeHorizon, voyage: 'JH090E', port: 'Singapore', recv: '2026-12-03T08:25:00',
     lines: [['Reefer plug-in', 96, 'day', 32]] },
   { no: 'YSD-26-2234', sup: 'SUP-06', po: '4500012116', src: 'EDI', status: 'processing', vessel: VESSELS.harborCrest, voyage: 'HC119E', port: 'Qingdao', recv: '2026-12-07T04:10:00',
     lines: [['Lift on / lift off', 180, 'lift', 28]] },

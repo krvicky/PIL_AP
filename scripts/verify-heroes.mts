@@ -1,6 +1,8 @@
 import { stageOutcome, CHECK_STAGES } from '../src/data/checks';
 import { heroFirst, poBalance } from '../src/store/selectors';
-import { useStore, RERUN_STAGE_MS } from '../src/store/useStore';
+import { useStore, STAGE_MS } from '../src/store/useStore';
+import { discountWatch, monthStats, poForecast } from '../src/store/insights';
+import { agentVerdict } from '../src/data/verdicts';
 const s = () => useStore.getState();
 let fails = 0;
 const eq = (label: string, got: unknown, want: unknown) => {
@@ -15,7 +17,7 @@ const grn = (no: string) => s().goodsReceipts.find((g) => g.id === inv(no).grnId
 eq('H1 total', inv('STS-2611-0482').amount, 109020);
 eq('H1 lines', inv('STS-2611-0482').lines.map((l) => l.amount), [38640, 70380]);
 eq('H1 outcomes', outcomes('STS-2611-0482'), ['pass', 'pass', 'pass', 'pass']);
-eq('H1 status/cleared', [inv('STS-2611-0482').status, inv('STS-2611-0482').clearedBy], ['payment_queue', 'agents']);
+eq('H1 status/cleared', [inv('STS-2611-0482').status, inv('STS-2611-0482').clearedBy], ['payables_queue', 'agents']);
 eq('H1 receipt type', grn('STS-2611-0482').docType, 'Terminal Departure Report');
 
 eq('H2 total', inv('KMA-11-2290').amount, 8500);
@@ -47,7 +49,9 @@ eq('H5 receipt type', grn('EAC-MR-3391').docType, 'Depot Repair Completion');
 eq('H6 total', inv('SOA-QD-0917').amount, 46800);
 eq('H6 outcomes', outcomes('SOA-QD-0917'), ['pass', 'pass', 'pass', 'fail']);
 eq('H6 flagged checks', inv('SOA-QD-0917').checks.pattern.filter((c) => c.result !== 'pass').map((c) => c.id), ['p-amount', 'p-sender', 'p-timing']);
-eq('H6 received', inv('SOA-QD-0917').receivedAt.slice(0, 10), '2026-11-09');
+eq('H6 invoice/received', [inv('SOA-QD-0917').invoiceDate, inv('SOA-QD-0917').receivedAt.slice(0, 10)], ['2026-12-09', '2026-12-09']);
+eq('Contract refs', ['STS-2611-0482','KMA-11-2290','GIH-26-7715','BBF-2026-1184','EAC-MR-3391','SOA-QD-0917','LCM-BK-5528'].map((n) => inv(n).contractId), ['CT-STS-2025-01','CT-KMA-2026-03','CT-GIH-2026-02','CT-BBF-2025-04','CT-EAC-2026-01','CT-SOA-2026-05','CT-LCM-2026-02']);
+eq('Invoice dates', ['STS-2611-0482','KMA-11-2290','GIH-26-7715','BBF-2026-1184','EAC-MR-3391','LCM-BK-5528'].map((n) => inv(n).invoiceDate), ['2026-11-18','2026-11-20','2026-11-24','2026-11-26','2026-11-27','2026-11-30']);
 eq('H6 same-supplier similar', s().cases.find((c) => c.id === 'CASE-502')!.similarCases.filter((x) => x.scope === 'same').length, 0);
 
 const h7 = inv('LCM-BK-5528');
@@ -57,20 +61,52 @@ eq('H7 BDN qty / value', [grn('LCM-BK-5528').lines[0].qty, grn('LCM-BK-5528').li
 eq('H7 overbilled', h7.overbilledAmount, 22032);
 eq('H7 receipt type', grn('LCM-BK-5528').docType, 'Bunker Delivery Note');
 
-eq('Overbilling KPI', s().invoices.reduce((a, i) => a + (i.overbilledAmount ?? 0), 0), 28152);
+eq('Overbilling on current invoices (H4 + H7)', s().invoices.filter((i) => !i.historical).reduce((a, i) => a + (i.overbilledAmount ?? 0), 0), 28152);
 const top = (st: string) => s().invoices.filter((i) => i.status === st).sort(heroFirst).slice(0, 4).map((i) => i.invoiceNo);
 eq('Needs action pinned', top('needs_action'), ['KMA-11-2290', 'GIH-26-7715', 'BBF-2026-1184', 'LCM-BK-5528']);
 eq('Escalated pinned', top('escalated').slice(0, 2), ['EAC-MR-3391', 'SOA-QD-0917']);
-eq('Payment pinned', top('payment_queue')[0], 'STS-2611-0482');
-eq('Total invoices', s().invoices.length, 32);
+eq('Payables pinned', top('payables_queue')[0], 'STS-2611-0482');
+eq('Current (non-history) invoices', s().invoices.filter((i) => !i.historical).length, 32);
 
 // H2: enter voyage 0098E and override; stages 2-4 run and pass.
 s().overrideAndContinue('inv-kma-11-2290', '', { voyage: '0098E' });
 eq('H2 override w/o comment blocked', inv('KMA-11-2290').status, 'needs_action');
 s().overrideAndContinue('inv-kma-11-2290', 'Voyage confirmed from Statement of Facts', { voyage: '0098E' });
 eq('H2 processing + voyage', [inv('KMA-11-2290').status, inv('KMA-11-2290').voyage, outcomes('KMA-11-2290')[0]], ['processing', '0098E', 'pass']);
-await new Promise((r) => setTimeout(r, RERUN_STAGE_MS * 3 + 200));
-eq('H2 after re-run', [inv('KMA-11-2290').status, inv('KMA-11-2290').clearedBy, outcomes('KMA-11-2290')], ['payment_queue', 'analyst', ['pass', 'pass', 'pass', 'pass']]);
+await new Promise((r) => setTimeout(r, STAGE_MS * 3 + 200));
+eq('H2 after re-run', [inv('KMA-11-2290').status, inv('KMA-11-2290').clearedBy, outcomes('KMA-11-2290')], ['payables_queue', 'analyst', ['pass', 'pass', 'pass', 'pass']]);
+
+// ---------- Agent verdicts
+eq('H3 verdict', agentVerdict(inv('GIH-26-7715')).headline, 'Rate is 25.00 above contract, but covered by an approved temporary rate until 31 Dec 2026');
+eq('H1 cleared by', [inv('STS-2611-0482').clearedByName, !!inv('STS-2611-0482').clearedAt], ['Agents', true]);
+
+// ---------- Insights (November vs October)
+const input = s();
+const nov = monthStats(input, '2026-11');
+const oct = monthStats(input, '2026-10');
+eq('Nov overbilling = H4 + H7', nov.overbilling, 28152);
+eq('Nov duplicates blocked', nov.duplicates, 1);
+eq('Oct duplicates blocked', oct.duplicates, 2);
+eq('MoM figures finite', [nov.processed, nov.value, nov.touchlessRate, nov.firstPassRate, nov.cycleDays, oct.processed, oct.value].every(Number.isFinite) && oct.processed > 0, true);
+const soa = s().invoices.filter((i) => i.supplierId === 'SUP-H6' && i.historical);
+eq('Shandong history in last week', soa.every((i) => Number(i.invoiceDate.slice(8)) >= 24), true);
+eq('Shandong average ~9,200', Math.abs(soa.reduce((a, i) => a + i.amount, 0) / soa.length - 9200) < 800, true);
+eq('PO 4500011540 exceeded', poForecast(input).find((f) => f.po.id === '4500011540')!.exceeded, true);
+eq('BBF tier reached', discountWatch(input).some((t) => t.c.id === 'CT-BBF-2025-04' && !t.next), true);
+eq('Every invoice has an audit trail', s().invoices.every((i) => s().auditEvents.some((e) => e.invoiceId === i.id)), true);
+console.log('   (info) Nov vs Oct:', JSON.stringify({ nov: { n: nov.processed, v: Math.round(nov.value), touchless: nov.touchlessRate.toFixed(2), fp: nov.firstPassRate.toFixed(2), cycle: nov.cycleDays.toFixed(2), open: nov.openExceptions }, oct: { n: oct.processed, v: Math.round(oct.value), touchless: oct.touchlessRate.toFixed(2), fp: oct.firstPassRate.toFixed(2), cycle: oct.cycleDays.toFixed(2), open: oct.openExceptions } }));
+
+// ---------- Manager approve records who cleared it
+s().managerDecide('CASE-501', 'approve', 'PO uplift approved');
+eq('Manager approve', [inv('EAC-MR-3391').status, inv('EAC-MR-3391').clearedByName], ['payables_queue', 'Daniel Ong']);
+
+// ---------- Source sync runs the four checks live
+const ediId = s().syncSource('edi')!;
+const mailId = s().syncSource('email')!;
+await new Promise((r) => setTimeout(r, STAGE_MS * 4 + 300));
+const byId = (id: string) => s().invoices.find((i) => i.id === id)!;
+eq('EDI sync -> payables by agents', [byId(ediId).status, byId(ediId).clearedBy, byId(ediId).intakeStep], ['payables_queue', 'agents', 4]);
+eq('Email rate variance -> analyst queue', byId(mailId).status, 'needs_action');
 
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
 process.exit(fails ? 1 : 0);

@@ -1,11 +1,12 @@
-import { ArrowLeft, Sparkles } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
+import { AgentBanner, AgentCard } from '../../components/agent/Agent';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { DocLink } from '../../components/documents/DocumentModal';
 import { ContractDocument, PurchaseOrderDocument, ReceiptDocument } from '../../components/documents/Documents';
 import { InvoiceImage } from '../../components/invoice/InvoiceImage';
 import { PoBalance } from '../../components/invoice/ThreeWayMatch';
-import { Button, Card, Field, HeaderBar, OutcomeChip, PageHeader, Panel, Tabs, TextArea } from '../../components/ui';
+import { Button, Field, HeaderBar, OutcomeChip, PageHeader, Panel, Tabs, TextArea } from '../../components/ui';
 import { CHECK_STAGES, stageLabel, stageOutcome } from '../../data/checks';
 import { fmtDate, fmtDateTime, fmtMoney } from '../../format';
 import { useStore } from '../../store/useStore';
@@ -40,11 +41,7 @@ function CaseView({ c }: { c: Case }) {
       />
       <div className="grid grid-cols-12 gap-6">
         <div className="col-span-8 space-y-5">
-          <Card title={<span className="flex items-center gap-2"><Sparkles size={16} className="text-ta-orange" /> What happened</span>}>
-            <ul className="ml-4 list-disc space-y-1 text-[15px]">
-              {c.narrative.map((n, i) => <li key={i}>{n}</li>)}
-            </ul>
-          </Card>
+          <AgentBanner headline={c.headline} narration={c.narrative} evidence={invoice?.verdict?.evidence} />
 
           <div>
             <Tabs<DocTab>
@@ -62,7 +59,7 @@ function CaseView({ c }: { c: Case }) {
                         <span>{stageLabel[st]}</span><OutcomeChip outcome={stageOutcome(invoice.checks[st])} />
                       </div>
                     ))}
-                    <Link to={`/analyst/invoice/${invoice.id}`} className="inline-block pt-1 text-[13px] font-bold text-ta-orange hover:underline">Open full analyst view</Link>
+                    <Link to={`/analyst/invoice/${invoice.id}`} className="inline-block pt-1 text-sm font-semibold text-ta-orange hover:underline">Open full analyst view</Link>
                   </div>
                 </div>
               )}
@@ -80,8 +77,8 @@ function CaseView({ c }: { c: Case }) {
               {tab === 'contract' && contract && (
                 <div className="grid grid-cols-2 gap-4">
                   <div className="max-h-[460px] overflow-y-auto rounded-card bg-ta-grey-100 p-3"><ContractDocument contract={contract} supplier={supplier} /></div>
-                  <Panel className="self-start p-4 text-[14px]">
-                    <Link to={`/admin/contracts/${contract.id}`} className="font-bold hover:text-ta-orange">{contract.id} · {contract.serviceType}</Link>
+                  <Panel className="self-start p-4 text-base">
+                    <Link to={`/admin/contracts/${contract.id}`} className="font-semibold hover:text-ta-orange">{contract.id} · {contract.serviceType}</Link>
                     <div className="mb-2 text-ta-grey-700">{fmtDate(contract.validFrom)} – {fmtDate(contract.validTo)}</div>
                     {[...contract.amendments, ...contract.tempRateApprovals].length === 0 && <div className="text-ta-grey-700">No amendments or time-bound approvals.</div>}
                     {contract.amendments.map((a) => (
@@ -98,15 +95,15 @@ function CaseView({ c }: { c: Case }) {
         </div>
 
         <div className="col-span-4 space-y-5">
-          <div className="rounded-card border border-ta-grey-300 bg-ta-hitl p-4">
-            <div className="flex items-center gap-2">
-              <Sparkles size={16} className="text-ta-orange" />
-              <span className="font-display text-[15px] font-medium">Recommendation</span>
-              <span className="rounded-[2px] border border-ta-charcoal bg-white px-1.5 font-diagram text-[11px]">Draft · you decide</span>
-            </div>
-            <div className="mt-2 font-bold">{DECISION_LABEL[c.recommendation.action]}</div>
-            <p className="text-[14px]">{c.recommendation.rationale}</p>
-          </div>
+          <AgentCard
+            title="Agent recommendation"
+            onConfirm={c.decision ? undefined : () => managerDecide(c.id, c.recommendation.action, c.recommendation.rationale)}
+            onEdit={c.decision ? undefined : () => setNote(c.recommendation.rationale)}
+            confirmLabel={`Confirm: ${DECISION_LABEL[c.recommendation.action].toLowerCase()}`}
+          >
+            <div className="font-semibold">{DECISION_LABEL[c.recommendation.action]}</div>
+            <p className="text-base">{c.recommendation.rationale}</p>
+          </AgentCard>
 
           <div>
             <HeaderBar tier="tertiary" className="mb-3">Similar past cases</HeaderBar>
@@ -114,19 +111,20 @@ function CaseView({ c }: { c: Case }) {
               const list = c.similarCases.filter((s) => s.scope === scope);
               return (
                 <div key={scope} className="mb-3">
-                  <div className="mb-1 text-[13px] font-bold text-ta-charcoal">{scope === 'same' ? 'Same supplier' : 'Other suppliers'}</div>
+                  <div className="mb-1 text-sm font-semibold text-ta-charcoal">{scope === 'same' ? 'Same supplier' : 'Other suppliers'}</div>
                   {list.length === 0 && (
-                    <div className="rounded-card border border-dashed border-ta-grey-300 p-3 text-[13px] text-ta-grey-700">
+                    <div className="rounded-card border border-dashed border-ta-grey-300 p-3 text-sm text-ta-grey-700">
                       {scope === 'same' ? 'No similar cases for this supplier.' : 'No similar cases from other suppliers.'}
                     </div>
                   )}
                   {list.map((s) => (
-                    <div key={s.id} className="mb-2 rounded-card bg-ta-grey-100 p-3 text-[13px]">
-                      <div className="flex justify-between"><b>{s.invoiceNo}</b><span className="text-ta-grey-700">{fmtDate(s.resolvedOn)}</span></div>
-                      {scope === 'other' && <div className="text-ta-grey-700">{s.supplierName}</div>}
-                      <div>{s.summary}</div>
-                      <div className="mt-1 rounded-bar bg-ta-grey-150 px-2 py-1">Resolved: {s.resolution}</div>
-                    </div>
+                    <AgentCard key={s.id} className="mb-2" title={<span className="flex flex-1 justify-between"><span className="id-text">{s.invoiceNo}</span><span className="font-normal">{fmtDate(s.resolvedOn)}</span></span>}>
+                      <div className="text-sm">
+                        {scope === 'other' && <div className="text-ta-grey-700">{s.supplierName}</div>}
+                        <div>{s.summary}</div>
+                        <div className="mt-1 font-medium">Resolved: {s.resolution}</div>
+                      </div>
+                    </AgentCard>
                   ))}
                 </div>
               );
@@ -136,9 +134,9 @@ function CaseView({ c }: { c: Case }) {
           <Panel className="p-4">
             {c.decision ? (
               <div>
-                <div className="font-display text-[15px] font-medium">Decision: {DECISION_LABEL[c.decision.outcome]}</div>
-                <div className="text-[13px] text-ta-grey-700">{c.decision.by} · {fmtDateTime(c.decision.at)}</div>
-                {c.decision.note && <p className="mt-2 text-[14px]">{c.decision.note}</p>}
+                <div className="font-display text-base font-medium">Decision: {DECISION_LABEL[c.decision.outcome]}</div>
+                <div className="text-sm text-ta-grey-700">{c.decision.by} · {fmtDateTime(c.decision.at)}</div>
+                {c.decision.note && <p className="mt-2 text-base">{c.decision.note}</p>}
               </div>
             ) : (
               <>
@@ -159,7 +157,7 @@ function CaseView({ c }: { c: Case }) {
 
 function BackLink() {
   return (
-    <Link to="/manager/exceptions" className="mb-2 inline-flex items-center gap-1 text-[13px] text-ta-charcoal hover:text-ta-orange">
+    <Link to="/manager/exceptions" className="mb-2 inline-flex items-center gap-1 text-sm text-ta-charcoal hover:text-ta-orange">
       <ArrowLeft size={14} /> Exceptions
     </Link>
   );

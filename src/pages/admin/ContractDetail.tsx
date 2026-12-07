@@ -61,7 +61,7 @@ export function ContractDetail() {
               { key: 'unit', header: 'Unit', render: (r) => r.unit },
               { key: 'rate', header: 'Contract rate', align: 'right', render: (r) => fmtMoney(r.rate, r.currency, 2) },
             ]} />
-            {timeline.length > 0 && <p className="mt-2 text-[13px] text-ta-grey-700">Rates as signed. Changes since then are in the timeline.</p>}
+            {timeline.length > 0 && <p className="mt-2 text-sm text-ta-grey-700">Rates as signed. Changes since then are in the timeline.</p>}
           </section>
           <section>
             <HeaderBar tier="tertiary" className="mb-3">Volume-discount tiers</HeaderBar>
@@ -80,9 +80,9 @@ export function ContractDetail() {
               {timeline.map((t) => (
                 <li key={t.id} className="mb-5 ml-5 last:mb-0">
                   <span className="absolute -left-[7px] mt-1.5 h-3 w-3 rounded-full bg-ta-peach" />
-                  <div className="text-[12px] text-ta-grey-700">{fmtDate(t.date)} · {t.kind}</div>
-                  <div className="font-bold">{t.title}</div>
-                  {t.detail && <div className="text-[13px] text-ta-grey-700">{t.detail}</div>}
+                  <div className="text-caption text-ta-grey-700">{fmtDate(t.date)} · {t.kind}</div>
+                  <div className="font-semibold">{t.title}</div>
+                  {t.detail && <div className="text-sm text-ta-grey-700">{t.detail}</div>}
                   <div className="mt-1">
                     <DocLink doc={t.doc}>{t.isEmail ? <Mail size={13} /> : <FileText size={13} />} {t.docLabel}</DocLink>
                   </div>
@@ -98,7 +98,7 @@ export function ContractDetail() {
 
 function BackLink() {
   return (
-    <Link to="/admin/contracts" className="mb-2 inline-flex items-center gap-1 text-[13px] text-ta-charcoal hover:text-ta-orange">
+    <Link to="/admin/contracts" className="mb-2 inline-flex items-center gap-1 text-sm text-ta-charcoal hover:text-ta-orange">
       <ArrowLeft size={14} /> Contracts
     </Link>
   );

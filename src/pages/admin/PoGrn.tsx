@@ -22,14 +22,14 @@ export function PoGrn() {
           const grns = goodsReceipts.filter((g) => g.poId === po.id);
           if (!grns.length) return <span className="text-ta-grey-700">No receipts posted yet.</span>;
           return (
-            <table className="w-full text-[13px]">
+            <table className="w-full text-sm">
               <thead className="text-left text-ta-grey-700">
                 <tr><th className="py-1">GRN / service confirmation</th><th>Type</th><th>Date</th><th>Lines</th><th>Vessel</th><th>Port</th><th></th></tr>
               </thead>
               <tbody>
                 {grns.map((g) => (
                   <tr key={g.id} className="border-t border-ta-grey-200">
-                    <td className="py-1 font-bold">{g.id}</td><td>{g.docType}</td><td>{fmtDate(g.date)}</td><td>{g.lines.map((l) => `${l.description}: ${fmtQty(l.qty, l.unit)}`).join("; ")}</td>
+                    <td className="py-1 font-semibold">{g.id}</td><td>{g.docType}</td><td>{fmtDate(g.date)}</td><td>{g.lines.map((l) => `${l.description}: ${fmtQty(l.qty, l.unit)}`).join("; ")}</td>
                     <td>{g.vessel || "—"}</td><td>{g.port}</td><td className="text-right"><DocLink doc={{ kind: "grn", id: g.id }}>View</DocLink></td>
                   </tr>
                 ))}
@@ -39,7 +39,7 @@ export function PoGrn() {
         }}
         columns={[
           { key: 'x', header: '', className: 'w-8', render: (r) => (r.id === openId ? <ChevronDown size={16} /> : <ChevronRight size={16} />) },
-          { key: 'id', header: 'PO', className: 'whitespace-nowrap', render: (r) => <><b>{r.id}</b>{r.blanket && <div className="text-[12px] text-ta-grey-700">Blanket</div>}</> },
+          { key: 'id', header: 'PO', className: 'whitespace-nowrap', render: (r) => <><span className="id-text">{r.id}</span>{r.blanket && <div className="text-caption text-ta-grey-700">Blanket</div>}</> },
           { key: 'sup', header: 'Supplier', render: (r) => suppliers.find((s) => s.id === r.supplierId)?.name },
           { key: 'desc', header: 'Description', render: (r) => r.description },
           { key: 'val', header: 'Total value', align: 'right', render: (r) => fmtMoney(r.value, r.currency) },
@@ -52,7 +52,7 @@ export function PoGrn() {
               return (
                 <div className="flex items-center gap-2">
                   <ProgressBar segments={[{ pct, className: pct > 90 ? 'bg-ta-orange-deep' : 'bg-ta-orange' }]} />
-                  <span className="w-10 text-right text-[12px] text-ta-grey-700">{Math.round(pct)}%</span>
+                  <span className="w-10 text-right text-caption text-ta-grey-700">{Math.round(pct)}%</span>
                 </div>
               );
             },

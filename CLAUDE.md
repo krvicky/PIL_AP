@@ -12,7 +12,7 @@ This is **Invoice Audit Workbench**, a front-end-only clickable prototype of an 
 - `npm run dev`: start the Vite dev server.
 - `npm run build`: type-check (`tsc --noEmit`), then build for production into `dist/`.
 - `npm run lint`: type-check only. ESLint is not configured yet.
-- There are no automated tests yet.
+- `npm run verify:heroes`: checks every number, status and the H2 override flow of the seven hero invoices against the seed and the store. Run it after you change seed data. There are no other automated tests.
 
 ## Architecture
 
@@ -20,13 +20,23 @@ This is **Invoice Audit Workbench**, a front-end-only clickable prototype of an 
 - `src/config.ts` holds `APP_NAME` and the other app-wide constants. Never hard-code the app name.
 - `src/types.ts` holds all domain types.
 - `src/data/` holds the typed seed files.
-  - `checks.ts` has `buildChecks()`, which passes every check unless a check id is overridden.
-  - `invoices.ts` builds the invoices and their GRNs from short specs.
-  - `getSeed()` in `index.ts` returns a deep clone of the seed data.
-- `src/store/useStore.ts` is the single Zustand store. It is persisted to localStorage under the key `iaw-demo-state-v1`. The pipeline simulation is not persisted.
-  - Every action that changes an invoice's status lives in this store and logs an `AuditEvent`.
+  - `names.ts` holds every supplier, vessel and person name. All of them are fictional placeholders. Change names only here.
+  - `heroes.ts` holds the seven scripted hero invoices (H1–H7) with their suppliers, contracts, POs and manager cases. Their numbers must match the images in `public/samples/invoices/` exactly, so don't change amounts, dates or references without checking the image. Hero invoices are pinned to the top of the queues by `hero`.
+  - `checks.ts` is the check engine. The completeness check is computed from 8 mandatory header fields; container depots don't need vessel or voyage. `fieldSources` records fields that are not printed on the invoice and where the agents took them from. Stages 2–4 come from seeded results (`buildLaterChecks`). When completeness fails, they show as "not run" until the analyst overrides (see `deferredChecks`). `RECEIPT_DOC_TYPE` maps each supplier type to its GRN / service confirmation document.
+  - `invoices.ts` builds the hero and background invoices and their receipts from short specs (`buildInvoice`).
+  - `history.ts` generates a deterministic Sep–Nov 2026 history (seeded PRNG) so Insights can compare months. Two rules keep it consistent with the heroes: November's overbilling is only H4 + H7 (USD 28,152.00), and Shandong's history averages about USD 9,200 and always arrives in the last week of the month. Paid history (`paidOn`) has left the Payables queue.
+  - `audit.ts` generates the audit trail for every seeded invoice. `incoming.ts` holds the invoices that "Sync now" pulls from each source.
+  - `verdicts.ts` has `agentVerdict(inv)`, the one-line and banner text the agents show for an invoice. Hero invoices carry a written `verdict` until a person changes their status.
+  - `demoClock.ts` holds the demo's "today" (`DEMO_TODAY`, 10 Dec 2026) and `demoNow()` for runtime timestamps.
+  - `getSeed()` in `index.ts` combines the hero, background and history data and returns a deep clone.
+- `src/components/agent/` is the agent visual language: `AgentBanner`, `AgentChip`, `AgentCard`, `AgentLegend` and `IntakeStepper`. Mint (`ta-agent`, `#C4FEE8`) means "produced by an agent" and must not be used anywhere else.
+- `src/components/documents/` renders the PO, GRN, contract, addendum, email and draft documents on screen from the data. `DocumentModal` is mounted once in `AppShell`; open a document with `useDocViewer().open({ kind, id })` or `<DocLink>`.
+- `src/store/useStore.ts` is the single Zustand store. It is persisted to localStorage under the key `iaw-demo-state-v3`. Bump the key when the seed changes shape.
+  - Every action that changes an invoice's status lives in this store, records who cleared or closed it (`clearedBy`, `clearedByName`, `clearedAt`, `closedAt`) and logs an `AuditEvent`.
+  - New invoices (manual upload, `syncSource`) run the four checks live, one stage every `STAGE_MS`, and end in the Payables queue or the analyst queue.
+  - The flow ends at the Payables queue (`payables_queue`). There is no ERP posting.
   - `resetDemo()` restores the seed data.
-  - `selectors.ts` holds the derived values: tab counts, PO balance and discount tiers.
+  - `selectors.ts` holds the derived values: tab counts, PO balance and discount tiers. `insights.ts` holds the pure calculations behind Manager › Insights; months are grouped by invoice date.
 - `src/components/ui/` holds the shared design-guide components. Build new screens from them.
 - `src/components/invoice/` holds the parts of the invoice detail screen.
 - `src/layout/` holds `AppShell` and `nav.ts`. `nav.ts` defines the nav for each persona and takes the persona from the URL prefix.
@@ -40,7 +50,9 @@ This is **Invoice Audit Workbench**, a front-end-only clickable prototype of an 
 
 These rules are the easiest to get wrong:
 - Use a light theme only: white background, with `#F7901D` orange as the only brand accent (about 10% of the screen). Never use blue or purple primaries, Tailwind or shadcn default blue, or dark mode first.
-- Fonts: Poppins Medium for titles, Calibri for body text (Carlito as the web fallback), and Arial for diagram text. Never use Inter, Roboto or system-ui as the primary font.
+- Fonts: Poppins Medium for titles, **IBM Plex Sans** for body text, IBM Plex Mono for IDs (the `.id-text` class), and Arial for diagram text. This is an approved deviation from the guide; see its "Approved deviations" section. Never use Inter, Roboto or system-ui as the primary font.
+- Type sizes: use only the named scale in `tailwind.config.js` (`text-caption` 12, `text-sm` 13, `text-base` 14, `text-md` 16, `text-lg` 22, `text-xl` 28, `text-2xl` 32, `text-display` 44). Do not use arbitrary `text-[Npx]`, except in `src/components/documents/Documents.tsx`, which renders printed documents.
+- Surfaces: the main canvas is `ta-grey-50`, and cards, tables and tiles are white with a `ta-grey-150` border and `shadow-card`. Use `font-semibold` or `font-medium`, not `font-bold`.
 - Workflow and process diagrams must use the fixed legend: Agent Action `#C4FEE8`, Human-in-the-Loop `#FFF2CC`, Manual `#D3D3D3`, swimlane borders `#683C0C`, orange arrows for agentic flow and black arrows for manual flow.
 - Invoice status colours: Extracted/Passed `#05C97F`, Needs review `#FFBE02`, Processing `#F7901D`, Failed `#FE5304`, Pending `#AEAEAF`. Show status as dots or chips, never as full-row colouring.
 - Never recreate the Tiger Analytics logo. Use the official asset. If no asset is available, use the placeholder `/assets/tiger-analytics-logo.svg` and tell the user.

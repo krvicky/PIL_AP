@@ -25,7 +25,7 @@ export function Contracts() {
           rowKey={(r) => r.id}
           onRowClick={(r) => navigate(`/admin/contracts/${r.id}`)}
           columns={[
-            { key: 'id', header: 'Contract', render: (r) => <b>{r.id}</b> },
+            { key: 'id', header: 'Contract', render: (r) => <span className="id-text">{r.id}</span> },
             { key: 'sup', header: 'Supplier', render: (r) => suppliers.find((s) => s.id === r.supplierId)?.name },
             { key: 'svc', header: 'Service type', render: (r) => r.serviceType },
             { key: 'valid', header: 'Validity', render: (r) => `${fmtDate(r.validFrom)} – ${fmtDate(r.validTo)}` },

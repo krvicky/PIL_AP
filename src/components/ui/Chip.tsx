@@ -8,7 +8,7 @@ import type { CheckOutcome, CheckStage, InvoiceSourceType, InvoiceStatus } from 
 /** Guide §4.4 neutral chip. */
 export function Chip({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <span className={clsx('inline-flex items-center gap-1 whitespace-nowrap rounded-bar bg-ta-grey-150 px-2 py-0.5 text-[13px] text-black', className)}>
+    <span className={clsx('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-ta-grey-100 px-2.5 py-0.5 text-caption font-medium text-black', className)}>
       {children}
     </span>
   );
@@ -16,7 +16,7 @@ export function Chip({ children, className }: { children: ReactNode; className?:
 
 /** Guide §2.4 status mapping. */
 export const STATUS_DOT: Record<InvoiceStatus, string> = {
-  payment_queue: 'bg-ta-green',
+  payables_queue: 'bg-ta-green',
   needs_action: 'bg-ta-yellow',
   processing: 'bg-ta-orange',
   escalated: 'bg-ta-orange-deep',
@@ -33,7 +33,7 @@ export const OUTCOME_DOT: Record<CheckOutcome, string> = {
 export const OUTCOME_LABEL: Record<CheckOutcome, string> = { pass: 'Pass', review: 'Needs review', fail: 'Fail', na: 'Not required', not_run: 'Not run' };
 
 export function Dot({ className }: { className: string }) {
-  return <span className={clsx('inline-block h-2 w-2 shrink-0 rounded-full', className)} />;
+  return <span className={clsx('inline-block h-1.5 w-1.5 shrink-0 rounded-full', className)} />;
 }
 
 export function StatusChip({ status }: { status: InvoiceStatus }) {
@@ -58,7 +58,7 @@ export function OutcomeChip({ outcome, label }: { outcome: CheckOutcome; label?:
 export function CheckChip({ stage, outcome }: { stage: CheckStage; outcome: CheckOutcome }) {
   return (
     <span title={`${stageShort[stage]}: ${OUTCOME_LABEL[outcome]}`}
-      className="inline-flex items-center gap-1 whitespace-nowrap rounded-bar border border-ta-grey-200 bg-white px-1.5 py-0.5 text-[12px] text-ta-grey-700">
+      className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-ta-grey-150 bg-white px-2 py-0.5 text-caption font-medium text-ta-grey-700">
       <Dot className={OUTCOME_DOT[outcome]} />
       {stageShort[stage]}
     </span>
@@ -76,21 +76,3 @@ export function SourceBadge({ source }: { source: InvoiceSourceType }) {
   );
 }
 
-/** Process legend chips (guide §2.3). */
-export const LEGEND = {
-  agent: { label: 'Agent action', className: 'bg-ta-agent' },
-  hitl: { label: 'Human-in-the-loop', className: 'bg-ta-hitl' },
-  manual: { label: 'Manual', className: 'bg-ta-manual' },
-} as const;
-export function Legend({ items = ['agent', 'hitl', 'manual'] }: { items?: (keyof typeof LEGEND)[] }) {
-  return (
-    <div className="flex items-center gap-4 font-diagram text-[12px] text-black">
-      {items.map((k) => (
-        <span key={k} className="inline-flex items-center gap-1.5">
-          <span className={clsx('inline-block h-3 w-5 rounded-[2px] border border-ta-charcoal', LEGEND[k].className)} />
-          {LEGEND[k].label}
-        </span>
-      ))}
-    </div>
-  );
-}

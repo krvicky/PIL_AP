@@ -1,5 +1,5 @@
 import type {
-  CheckOutcome, CheckResult, CheckStage, CorrectableField, Invoice, StageChecks, SupplierType,
+  ExceptionCategory, CheckOutcome, CheckResult, CheckStage, CorrectableField, Invoice, StageChecks, SupplierType,
 } from '../types';
 
 export const CHECK_STAGES: CheckStage[] = ['completeness', 'contract', 'threeWay', 'pattern'];
@@ -46,7 +46,7 @@ const NOT_REQUIRED_BY_TYPE: Partial<Record<SupplierType, { fields: HeaderField[]
   depot: { fields: ['vessel', 'voyage'], reason: 'Not required for container depot services.' },
 };
 
-type HeaderSource = Pick<Invoice, HeaderField>;
+type HeaderSource = Pick<Invoice, HeaderField> & Pick<Partial<Invoice>, 'fieldSources'>;
 
 export function completenessChecks(inv: HeaderSource, supplierType: SupplierType): CheckResult[] {
   const notRequired = NOT_REQUIRED_BY_TYPE[supplierType];
@@ -54,8 +54,9 @@ export function completenessChecks(inv: HeaderSource, supplierType: SupplierType
     const id = `c-${field}`;
     if (notRequired?.fields.includes(field)) return { id, label, result: 'na', reason: notRequired.reason };
     const value = String(inv[field] ?? '').trim();
+    const source = inv.fieldSources?.[field];
     return value
-      ? { id, label, result: 'pass', reason: `Found: ${value}` }
+      ? { id, label, result: 'pass', reason: source ? `Not printed on the invoice. Taken from the ${source}: ${value}` : `Found: ${value}` }
       : { id, label, result: 'fail', reason: `${label} is blank on the invoice.` };
   });
 }
@@ -135,4 +136,30 @@ export function stageOutcome(checks: CheckResult[]): CheckOutcome {
   if (relevant.some((c) => c.result === 'fail')) return 'fail';
   if (relevant.some((c) => c.result === 'review')) return 'review';
   return 'pass';
+}
+
+/** First finding across the stages, in stage order. */
+export function firstFinding(checks: StageChecks) {
+  for (const stage of CHECK_STAGES) {
+    const f = checks[stage].find((c) => c.result === 'fail' || c.result === 'review');
+    if (f) return { stage, check: f };
+  }
+  return undefined;
+}
+
+export const EXCEPTION_CATEGORIES: ExceptionCategory[] = [
+  'Missing information', 'Rate variance', 'Quantity variance', 'PO limit', 'Unusual pattern', 'Duplicate',
+];
+
+/** Exception category of an invoice, from its first finding. undefined = no findings. */
+export function exceptionCategory(inv: Pick<Invoice, 'checks'>): ExceptionCategory | undefined {
+  const f = firstFinding(inv.checks);
+  if (!f) return undefined;
+  const id = f.check.id;
+  if (f.stage === 'completeness' || id === 'm-grn') return 'Missing information';
+  if (id.startsWith('k-')) return 'Rate variance';
+  if (id === 'm-qty') return 'Quantity variance';
+  if (id === 'm-balance' || id === 'm-po') return 'PO limit';
+  if (id === 'p-dup') return 'Duplicate';
+  return 'Unusual pattern';
 }

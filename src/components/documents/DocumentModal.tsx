@@ -1,8 +1,9 @@
 import { useStore } from '../../store/useStore';
 import { useDocViewer } from '../../store/useDocViewer';
+import { InvoiceImage } from '../invoice/InvoiceImage';
 import { Modal } from '../ui';
 import {
-  AddendumDocument, ApprovalEmailDocument, ContractDocument, InvoiceDocument, PurchaseOrderDocument, ReceiptDocument,
+  AddendumDocument, ApprovalEmailDocument, ContractDocument, PurchaseOrderDocument, ReceiptDocument,
 } from './Documents';
 
 /** Single viewer for every generated document. Mounted once in AppShell. */
@@ -17,7 +18,7 @@ export function DocumentModal() {
 
   if (doc.kind === 'invoice') {
     const inv = invoices.find((i) => i.id === doc.id);
-    if (inv) { title = `Invoice ${inv.invoiceNo}`; body = <InvoiceDocument invoice={inv} supplier={sup(inv.supplierId)} />; }
+    if (inv) { title = `Invoice ${inv.invoiceNo}`; body = <InvoiceImage invoice={inv} supplier={sup(inv.supplierId)} />; }
   } else if (doc.kind === 'po') {
     const po = purchaseOrders.find((p) => p.id === doc.id);
     if (po) { title = `Purchase order ${po.id}`; body = <PurchaseOrderDocument po={po} supplier={sup(po.supplierId)} />; }
@@ -54,7 +55,7 @@ export function DocumentModal() {
 export function DocLink({ doc, children }: { doc: import('../../types').DocRef; children: React.ReactNode }) {
   const open = useDocViewer((s) => s.open);
   return (
-    <button type="button" onClick={() => open(doc)} className="inline-flex items-center gap-1 text-[13px] font-bold text-ta-orange hover:underline">
+    <button type="button" onClick={() => open(doc)} className="inline-flex items-center gap-1 text-sm font-semibold text-ta-orange hover:underline">
       {children}
     </button>
   );

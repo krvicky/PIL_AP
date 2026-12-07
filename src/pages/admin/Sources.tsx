@@ -1,6 +1,6 @@
-import { FolderOpen, Mail, Network, Upload, type LucideIcon } from 'lucide-react';
+import { FolderOpen, Mail, Network, RefreshCw, Upload, type LucideIcon } from 'lucide-react';
+import { IntakeStepper } from '../../components/agent/IntakeStepper';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import {
   Button, ConnectorTile, DataTable, Field, HeaderBar, Input, Modal, PageHeader, Select, SourceBadge, StatusChip, TextArea,
 } from '../../components/ui';
@@ -20,8 +20,8 @@ const EMPTY = { fileName: '', reason: REASONS[0], reasonNote: '', proofFileName:
 
 function ManualUploadModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { suppliers, purchaseOrders, addManualInvoice } = useStore();
-  const navigate = useNavigate();
   const [f, setF] = useState(EMPTY);
+  const [submittedId, setSubmittedId] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
   const set = (k: keyof typeof EMPTY) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
 
@@ -45,18 +45,20 @@ function ManualUploadModal({ open, onClose }: { open: boolean; onClose: () => vo
       fileName: f.fileName, reason: reasonText, proofFileName: f.proofFileName, supplierId: f.supplierId, poId: f.poId,
       invoiceNo: f.invoiceNo.trim(), amount: Number(f.amount), vessel: f.vessel || 'Not stated', voyage: f.voyage || '—',
     };
-    const id = addManualInvoice(form);
+    setSubmittedId(addManualInvoice(form));
     setF(EMPTY);
     setTried(false);
-    onClose();
-    navigate(`/analyst/invoice/${id}`);
   };
+  const close = () => { setSubmittedId(null); onClose(); };
   const err = (k: keyof typeof errors) => (tried ? errors[k] || undefined : undefined);
 
   return (
-    <Modal open={open} onClose={onClose} title="Manual upload" width={640}
-      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button onClick={submit}>Submit invoice</Button></>}>
-      <p className="mb-4 text-[13px] text-ta-grey-700">Manual upload is an exception route. A reason and supporting proof are required.</p>
+    <Modal open={open} onClose={close} title={submittedId ? 'Manual upload · agent checks' : 'Manual upload'} width={submittedId ? 880 : 640}
+      footer={submittedId
+        ? <Button onClick={close}>Done</Button>
+        : <><Button variant="ghost" onClick={close}>Cancel</Button><Button onClick={submit}>Submit invoice</Button></>}>
+      {submittedId ? <IntakeStepper invoiceId={submittedId} /> : <>
+      <p className="mb-4 text-sm text-ta-grey-700">Manual upload is an exception route. A reason and supporting proof are required.</p>
       <div className="grid grid-cols-2 gap-x-4">
         <Field label="Invoice file" required error={err('fileName')}>
           <Input type="file" accept=".pdf,.png,.jpg" onChange={(e) => setF({ ...f, fileName: e.target.files?.[0]?.name ?? '' })} />
@@ -89,31 +91,45 @@ function ManualUploadModal({ open, onClose }: { open: boolean; onClose: () => vo
         <Field label="Vessel"><Input value={f.vessel} onChange={set('vessel')} /></Field>
         <Field label="Voyage"><Input value={f.voyage} onChange={set('voyage')} /></Field>
       </div>
+      </>}
     </Modal>
   );
 }
 
 export function Sources() {
-  const { invoiceConnectors, invoices, suppliers } = useStore();
+  const { invoiceConnectors, invoices, suppliers, syncSource } = useStore();
   const [open, setOpen] = useState(false);
+  const [synced, setSynced] = useState<{ id: string | null; connector: string } | null>(null);
+  const sync = (connector: string) => setSynced({ id: syncSource(connector), connector });
   const recent = [...invoices].sort((a, b) => b.receivedAt.localeCompare(a.receivedAt)).slice(0, 8);
 
   return (
     <div>
-      <PageHeader title="Invoice sources" subtitle="Where supplier invoices come from, and how many arrived today." />
+      <PageHeader title="Invoice sources" subtitle="Where supplier invoices come from. New invoices go straight through the four agent checks." />
       <div className="grid grid-cols-4 gap-5">
         {invoiceConnectors.map((c) => (
           <ConnectorTile key={c.id} connector={c} icon={ICON[c.id]}
-            action={c.id === 'manual' ? <Button size="sm" variant="secondary" onClick={() => setOpen(true)}><Upload size={14} /> Upload invoice</Button> : undefined} />
+            receivedLabel="received this month"
+            action={c.id === 'manual'
+              ? <Button size="sm" variant="secondary" onClick={() => setOpen(true)}><Upload size={14} /> Upload invoice</Button>
+              : <Button size="sm" variant="secondary" onClick={() => sync(c.id)}><RefreshCw size={14} /> Sync now</Button>} />
         ))}
       </div>
+      {synced && (
+        <div className="mt-6">
+          <HeaderBar tier="secondary" className="mb-3">Intake · {invoiceConnectors.find((c) => c.id === synced.connector)?.name}</HeaderBar>
+          {synced.id
+            ? <IntakeStepper key={synced.id} invoiceId={synced.id} />
+            : <p className="text-base text-ta-grey-700">No new invoices waiting at this source.</p>}
+        </div>
+      )}
       <div className="mt-8">
         <HeaderBar tier="secondary" className="mb-3">Recently received</HeaderBar>
         <DataTable
           rows={recent}
           rowKey={(r) => r.id}
           columns={[
-            { key: 'no', header: 'Invoice no', render: (r) => <b>{r.invoiceNo}</b> },
+            { key: 'no', header: 'Invoice no', render: (r) => <span className="id-text">{r.invoiceNo}</span> },
             { key: 'sup', header: 'Supplier', render: (r) => suppliers.find((s) => s.id === r.supplierId)?.name },
             { key: 'src', header: 'Source', render: (r) => <SourceBadge source={r.source} /> },
             { key: 'status', header: 'Status', render: (r) => <StatusChip status={r.status} /> },

@@ -3,7 +3,7 @@
  * images in the demo, so every amount here is exact. All amounts are USD.
  * Names come from names.ts so they can be swapped in one place.
  */
-import type { Case, Contract, PurchaseOrder, Supplier } from '../types';
+import type { AgentVerdict, Case, Contract, PurchaseOrder, Supplier } from '../types';
 import type { InvoiceSpec } from './invoices';
 import { BUYER, PEOPLE, SUPPLIER_NAMES, VESSELS } from './names';
 
@@ -25,8 +25,8 @@ export const heroSuppliers: Supplier[] = [
 
 export const heroContracts: Contract[] = [
   {
-    id: 'CTR-STS-2026-014', supplierId: 'SUP-H1', serviceType: 'Terminal handling', currency: 'USD',
-    validFrom: '2026-01-01', validTo: '2027-12-31', status: 'active', source: 'SAP Ariba', volumeYtd: 38500, volumeUnit: 'moves',
+    id: 'CT-STS-2025-01', supplierId: 'SUP-H1', serviceType: 'Terminal handling', currency: 'USD',
+    validFrom: '2025-01-01', validTo: '2027-12-31', status: 'active', source: 'SAP Ariba', volumeYtd: 38500, volumeUnit: 'moves',
     rateCard: [
       { item: "20' container handling", unit: 'move', rate: 92, currency: 'USD' },
       { item: "40' container handling", unit: 'move', rate: 138, currency: 'USD' },
@@ -38,7 +38,7 @@ export const heroContracts: Contract[] = [
     amendments: [], tempRateApprovals: [],
   },
   {
-    id: 'CTR-KMA-2026-007', supplierId: 'SUP-H2', serviceType: 'Port agency', currency: 'USD',
+    id: 'CT-KMA-2026-03', supplierId: 'SUP-H2', serviceType: 'Port agency', currency: 'USD',
     validFrom: '2026-02-01', validTo: '2027-01-31', status: 'active', source: 'Email', volumeYtd: 17, volumeUnit: 'calls',
     rateCard: [
       { item: 'Agency fee', unit: 'call', rate: 2400, currency: 'USD' },
@@ -49,8 +49,8 @@ export const heroContracts: Contract[] = [
     amendments: [], tempRateApprovals: [],
   },
   {
-    id: 'CTR-GIH-2025-031', supplierId: 'SUP-H3', serviceType: 'Inland haulage', currency: 'USD',
-    validFrom: '2025-04-01', validTo: '2027-03-31', status: 'active', source: 'SharePoint', volumeYtd: 1050, volumeUnit: 'TEU',
+    id: 'CT-GIH-2026-02', supplierId: 'SUP-H3', serviceType: 'Inland haulage', currency: 'USD',
+    validFrom: '2026-01-01', validTo: '2027-12-31', status: 'active', source: 'SharePoint', volumeYtd: 1050, volumeUnit: 'TEU',
     rateCard: [{ item: 'Container haulage', unit: 'TEU', rate: 285, currency: 'USD' }],
     discountTiers: [
       { fromQty: 0, toQty: 3000, discountPct: 0 },
@@ -76,10 +76,10 @@ export const heroContracts: Contract[] = [
     ],
   },
   {
-    id: 'CTR-BBF-2026-002', supplierId: 'SUP-H4', serviceType: 'Feeder slot charter', currency: 'USD',
-    validFrom: '2026-01-01', validTo: '2027-12-31', status: 'active', source: 'Oracle', volumeYtd: 10240, volumeUnit: 'TEU',
+    id: 'CT-BBF-2025-04', supplierId: 'SUP-H4', serviceType: 'Feeder slot charter', currency: 'USD',
+    validFrom: '2025-10-01', validTo: '2027-09-30', status: 'active', source: 'Oracle', volumeYtd: 10240, volumeUnit: 'TEU',
     rateCard: [
-      { item: 'Feeder slots Singapore – Chittagong', unit: 'TEU', rate: 195, currency: 'USD' },
+      { item: 'Feeder slots', unit: 'TEU', rate: 195, currency: 'USD' },
       { item: 'Reefer surcharge', unit: 'unit', rate: 85, currency: 'USD' },
     ],
     discountTiers: [
@@ -89,18 +89,18 @@ export const heroContracts: Contract[] = [
     amendments: [
       {
         id: 'AM-BBF-02', date: '2026-10-01', summary: 'Singapore – Chittagong slot rate lowered from USD 195.00 to USD 180.00 per TEU',
-        docType: 'addendum', docRef: 'Addendum 2 – CTR-BBF-2026-002.pdf', title: 'Addendum No. 2', sentOn: '2026-09-24',
+        docType: 'addendum', docRef: 'Addendum 2 – CT-BBF-2025-04.pdf', title: 'Addendum No. 2', sentOn: '2026-09-24',
         body: [
-          `This Addendum No. 2 amends Contract CTR-BBF-2026-002 between ${BUYER.name} and ${SUPPLIER_NAMES['SUP-H4']}.`,
+          `This Addendum No. 2 amends Contract CT-BBF-2025-04 between ${BUYER.name} and ${SUPPLIER_NAMES['SUP-H4']}.`,
           '1. With effect from 1 October 2026, the slot rate for Singapore – Chittagong is reduced from USD 195.00 to USD 180.00 per TEU.',
           '2. All other terms, including the annual volume-discount tiers in Schedule B (3% from 10,000 TEU), remain unchanged.',
         ],
       },
       {
         id: 'AM-BBF-01', date: '2026-04-01', summary: 'Reefer surcharge set at USD 85.00 per unit',
-        docType: 'addendum', docRef: 'Addendum 1 – CTR-BBF-2026-002.pdf', title: 'Addendum No. 1', sentOn: '2026-03-20',
+        docType: 'addendum', docRef: 'Addendum 1 – CT-BBF-2025-04.pdf', title: 'Addendum No. 1', sentOn: '2026-03-20',
         body: [
-          `This Addendum No. 1 amends Contract CTR-BBF-2026-002 between ${BUYER.name} and ${SUPPLIER_NAMES['SUP-H4']}.`,
+          `This Addendum No. 1 amends Contract CT-BBF-2025-04 between ${BUYER.name} and ${SUPPLIER_NAMES['SUP-H4']}.`,
           '1. With effect from 1 April 2026, the reefer surcharge is USD 85.00 per unit.',
         ],
       },
@@ -108,28 +108,28 @@ export const heroContracts: Contract[] = [
     tempRateApprovals: [],
   },
   {
-    id: 'CTR-EAC-2026-005', supplierId: 'SUP-H5', serviceType: 'Depot repair & cleaning', currency: 'USD',
+    id: 'CT-EAC-2026-01', supplierId: 'SUP-H5', serviceType: 'Depot repair & cleaning', currency: 'USD',
     validFrom: '2026-01-01', validTo: '2026-12-31', status: 'expiring', source: 'Icertis', volumeYtd: 2050, volumeUnit: 'jobs',
     rateCard: [
       { item: 'Container repairs', unit: 'unit', rate: 290, currency: 'USD' },
-      { item: 'Cleaning', unit: 'unit', rate: 34, currency: 'USD' },
+      { item: 'Container cleaning', unit: 'unit', rate: 34, currency: 'USD' },
     ],
     discountTiers: [{ fromQty: 0, toQty: null, discountPct: 0 }],
     amendments: [], tempRateApprovals: [],
   },
   {
-    id: 'CTR-SOA-2026-011', supplierId: 'SUP-H6', serviceType: 'Port agency', currency: 'USD',
+    id: 'CT-SOA-2026-05', supplierId: 'SUP-H6', serviceType: 'Port agency', currency: 'USD',
     validFrom: '2026-01-01', validTo: '2027-06-30', status: 'active', source: 'Email', volumeYtd: 6, volumeUnit: 'calls',
     rateCard: [
-      { item: 'Port agency and husbandry services', unit: 'call (lump sum, as quoted)', rate: 9200, currency: 'USD' },
+      { item: 'Port agency and husbandry services', unit: 'lump sum (as quoted per call)', rate: 9200, currency: 'USD' },
     ],
     discountTiers: [{ fromQty: 0, toQty: null, discountPct: 0 }],
     amendments: [], tempRateApprovals: [],
   },
   {
-    id: 'CTR-LCM-2026-003', supplierId: 'SUP-H7', serviceType: 'Bunker supply', currency: 'USD',
+    id: 'CT-LCM-2026-02', supplierId: 'SUP-H7', serviceType: 'Bunker supply', currency: 'USD',
     validFrom: '2026-07-01', validTo: '2027-06-30', status: 'active', source: 'SAP Ariba', volumeYtd: 1600, volumeUnit: 'MT',
-    rateCard: [{ item: 'VLSFO', unit: 'MT', rate: 612, currency: 'USD' }],
+    rateCard: [{ item: 'VLSFO bunker fuel', unit: 'MT', rate: 612, currency: 'USD' }],
     discountTiers: [{ fromQty: 0, toQty: null, discountPct: 0 }],
     amendments: [], tempRateApprovals: [],
   },
@@ -138,13 +138,13 @@ export const heroContracts: Contract[] = [
 // ---------------------------------------------------------------- Purchase orders
 
 export const heroPurchaseOrders: PurchaseOrder[] = [
-  { id: '4500012871', supplierId: 'SUP-H1', contractId: 'CTR-STS-2026-014', description: 'Terminal handling – Singapore H2 2026', currency: 'USD', value: 1_500_000, quantity: 15000, unit: 'move', consumedValue: 640_000, consumedQty: 6900, createdAt: '2026-07-01' },
-  { id: '4500013102', supplierId: 'SUP-H2', contractId: 'CTR-KMA-2026-007', description: 'Port agency – Port Klang', currency: 'USD', value: 120_000, quantity: 40, unit: 'call', consumedValue: 52_000, consumedQty: 17, createdAt: '2026-06-01' },
-  { id: '4500012655', supplierId: 'SUP-H3', contractId: 'CTR-GIH-2025-031', description: 'Container haulage – Jebel Ali', currency: 'USD', value: 600_000, quantity: 2000, unit: 'TEU', consumedValue: 312_000, consumedQty: 1050, createdAt: '2026-04-01' },
-  { id: '4500012990', supplierId: 'SUP-H4', contractId: 'CTR-BBF-2026-002', description: 'Feeder slots Singapore – Chittagong 2026', currency: 'USD', value: 2_400_000, quantity: 12000, unit: 'TEU', consumedValue: 1_860_000, consumedQty: 9940, createdAt: '2026-01-05' },
-  { id: '4500011540', supplierId: 'SUP-H5', contractId: 'CTR-EAC-2026-005', description: 'Annual blanket PO – depot repairs & cleaning, Mombasa', currency: 'USD', value: 500_000, quantity: 2400, unit: 'job', consumedValue: 478_200, consumedQty: 2050, createdAt: '2026-01-01', blanket: true },
-  { id: '4500013340', supplierId: 'SUP-H6', contractId: 'CTR-SOA-2026-011', description: 'Port agency – Qingdao', currency: 'USD', value: 150_000, quantity: 16, unit: 'call', consumedValue: 55_200, consumedQty: 6, createdAt: '2026-05-01' },
-  { id: '4500013417', supplierId: 'SUP-H7', contractId: 'CTR-LCM-2026-003', description: 'Bunker VLSFO – Singapore Q4 2026', currency: 'USD', value: 3_000_000, quantity: 4900, unit: 'MT', consumedValue: 980_000, consumedQty: 1600, createdAt: '2026-10-01' },
+  { id: '4500012871', supplierId: 'SUP-H1', contractId: 'CT-STS-2025-01', description: 'Terminal handling – Singapore H2 2026', currency: 'USD', value: 1_500_000, quantity: 15000, unit: 'move', consumedValue: 640_000, consumedQty: 6900, createdAt: '2026-07-01' },
+  { id: '4500013102', supplierId: 'SUP-H2', contractId: 'CT-KMA-2026-03', description: 'Port agency – Port Klang', currency: 'USD', value: 120_000, quantity: 40, unit: 'call', consumedValue: 52_000, consumedQty: 17, createdAt: '2026-06-01' },
+  { id: '4500012655', supplierId: 'SUP-H3', contractId: 'CT-GIH-2026-02', description: 'Container haulage – Jebel Ali', currency: 'USD', value: 600_000, quantity: 2000, unit: 'TEU', consumedValue: 312_000, consumedQty: 1050, createdAt: '2026-04-01' },
+  { id: '4500012990', supplierId: 'SUP-H4', contractId: 'CT-BBF-2025-04', description: 'Feeder slots Singapore – Chittagong 2026', currency: 'USD', value: 2_400_000, quantity: 12000, unit: 'TEU', consumedValue: 1_860_000, consumedQty: 9940, createdAt: '2026-01-05' },
+  { id: '4500011540', supplierId: 'SUP-H5', contractId: 'CT-EAC-2026-01', description: 'Annual blanket PO – depot repairs & cleaning, Mombasa', currency: 'USD', value: 500_000, quantity: 2400, unit: 'job', consumedValue: 478_200, consumedQty: 2050, createdAt: '2026-01-01', blanket: true },
+  { id: '4500013340', supplierId: 'SUP-H6', contractId: 'CT-SOA-2026-05', description: 'Port agency – Qingdao', currency: 'USD', value: 150_000, quantity: 16, unit: 'call', consumedValue: 55_200, consumedQty: 6, createdAt: '2026-05-01' },
+  { id: '4500013417', supplierId: 'SUP-H7', contractId: 'CT-LCM-2026-02', description: 'Bunker VLSFO – Singapore Q4 2026', currency: 'USD', value: 3_000_000, quantity: 4900, unit: 'MT', consumedValue: 980_000, consumedQty: 1600, createdAt: '2026-10-01' },
 ];
 
 // ---------------------------------------------------------------- Invoices
@@ -152,8 +152,8 @@ export const heroPurchaseOrders: PurchaseOrder[] = [
 export const heroSpecs: InvoiceSpec[] = [
   // H1 — Happy path: all four stages pass, cleared by agents with no human touch.
   {
-    hero: 1, no: 'STS-2611-0482', sup: 'SUP-H1', po: '4500012871', src: 'EDI', status: 'payment_queue',
-    vessel: VESSELS.pacificMeridian, voyage: '0142W', port: 'Singapore', recv: '2026-12-05T07:30:00',
+    hero: 1, no: 'STS-2611-0482', sup: 'SUP-H1', po: '4500012871', src: 'EDI', status: 'payables_queue',
+    vessel: VESSELS.pacificMeridian, voyage: '0142W', port: 'Singapore', recv: '2026-11-19T08:30:00', invoiceDate: '2026-11-18',
     lines: [["20' container handling", 420, 'move', 92], ["40' container handling", 510, 'move', 138]],
     grnId: 'TDR-SIN-0142W',
   },
@@ -161,7 +161,7 @@ export const heroSpecs: InvoiceSpec[] = [
   // H2 — Missing field: voyage number blank, later stages not run until resolved.
   {
     hero: 2, no: 'KMA-11-2290', sup: 'SUP-H2', po: '4500013102', src: 'Email', status: 'needs_action',
-    vessel: VESSELS.pacificHarmony, voyage: '', port: 'Port Klang', recv: '2026-12-06T09:20:00',
+    vessel: VESSELS.pacificHarmony, voyage: '', port: 'Port Klang', recv: '2026-11-21T09:20:00', invoiceDate: '2026-11-20',
     lines: [['Agency fee', 1, 'call', 2400], ['Pilotage', 2, 'movement', 1150], ['Towage', 2, 'tug job', 1900]],
     grnId: 'SOF-PKG-0098E', grnVoyage: '0098E',
     suggest: {
@@ -192,15 +192,17 @@ export const heroSpecs: InvoiceSpec[] = [
     },
     suggest: {
       action: 'approve',
-      rationale: 'The USD 3,000.00 variance is fully covered by a valid, approved time-bound rate. Approve to the payment queue.',
+      rationale: 'The USD 3,000.00 variance is fully covered by a valid, approved time-bound rate. Approve to the Payables queue.',
     },
   },
 
   // H4 — Addendum lowered the rate and a volume-discount tier was crossed. Overbilled 6,120.00.
   {
     hero: 4, no: 'BBF-2026-1184', sup: 'SUP-H4', po: '4500012990', src: 'EDI', status: 'needs_action',
-    vessel: VESSELS.bengalTrader, voyage: '0456N', port: 'Singapore', route: 'Singapore → Chittagong', recv: '2026-12-04T03:15:00',
-    lines: [['Feeder slots Singapore – Chittagong', 300, 'TEU', 195]],
+    vessel: VESSELS.bengalTrader, voyage: '0456N', port: 'Singapore', route: 'Singapore to Chittagong', recv: '2026-11-27T03:15:00', invoiceDate: '2026-11-26',
+    // Feeder invoices print feeder voyage and route, not vessel or port.
+    sources: { vessel: 'feeder schedule for voyage 0456N', port: 'route on the invoice (Singapore to Chittagong)' },
+    lines: [['Feeder slots', 300, 'TEU', 195]],
     grnId: 'FLR-SIN-0456N', overbilled: 6120,
     checks: {
       'k-rates': ['fail',
@@ -208,7 +210,7 @@ export const heroSpecs: InvoiceSpec[] = [
         [{ kind: 'addendum', id: 'AM-BBF-02', label: 'Addendum 2' }]],
       'k-discount': ['fail',
         'The supplier crossed the 10,000 TEU annual tier, so a 3% discount applies: USD 54,000.00 − 1,620.00 = USD 52,380.00. Overbilled: USD 6,120.00.',
-        [{ kind: 'contract', id: 'CTR-BBF-2026-002', label: 'Contract discount tiers' }]],
+        [{ kind: 'contract', id: 'CT-BBF-2025-04', label: 'Contract discount tiers' }]],
     },
     suggest: {
       action: 'send_back',
@@ -230,8 +232,8 @@ export const heroSpecs: InvoiceSpec[] = [
   // H5 — Blanket PO limit exceeded. Vessel and voyage not required for depot services.
   {
     hero: 5, no: 'EAC-MR-3391', sup: 'SUP-H5', po: '4500011540', src: 'Email', status: 'escalated',
-    vessel: '', voyage: '', port: 'Mombasa', recv: '2026-12-03T11:40:00',
-    lines: [['Container repairs', 86, 'unit', 290], ['Cleaning', 190, 'unit', 34]],
+    vessel: '', voyage: '', port: 'Mombasa', recv: '2026-11-28T11:40:00', invoiceDate: '2026-11-27',
+    lines: [['Container repairs', 86, 'unit', 290], ['Container cleaning', 190, 'unit', 34]],
     grnId: 'DRC-MBA-2611',
     checks: {
       'm-balance': ['fail',
@@ -246,9 +248,9 @@ export const heroSpecs: InvoiceSpec[] = [
   // H6 — Unusual pattern: amount spike, unknown sender domain, off-cycle arrival.
   {
     hero: 6, no: 'SOA-QD-0917', sup: 'SUP-H6', po: '4500013340', src: 'Email', status: 'escalated',
-    vessel: VESSELS.pacificHorizon, voyage: '0175E', port: 'Qingdao', recv: '2026-11-09T14:05:00',
+    vessel: VESSELS.pacificHorizon, voyage: '0175E', port: 'Qingdao', recv: '2026-12-09T14:05:00', invoiceDate: '2026-12-09',
     sender: 'billing@shandong-oceanagency.example',
-    lines: [['Port agency and husbandry services (lump sum)', 1, 'lot', 46800]],
+    lines: [['Port agency and husbandry services', 1, 'lump sum', 46800]],
     grnId: 'SOF-TAO-0175E',
     checks: {
       'p-amount': ['fail', 'USD 46,800.00 is about 5× this supplier’s 12-month average of USD 9,200.00.'],
@@ -264,8 +266,8 @@ export const heroSpecs: InvoiceSpec[] = [
   // H7 — Bunker quantity: BDN shows less than billed. Overbilled 22,032.00.
   {
     hero: 7, no: 'LCM-BK-5528', sup: 'SUP-H7', po: '4500013417', src: 'EDI', status: 'needs_action',
-    vessel: VESSELS.pacificSummit, voyage: '0087E', port: 'Singapore', recv: '2026-12-05T16:45:00',
-    lines: [['VLSFO', 1250, 'MT', 612]],
+    vessel: VESSELS.pacificSummit, voyage: '0087E', port: 'Singapore', recv: '2026-12-01T16:45:00', invoiceDate: '2026-11-30',
+    lines: [['VLSFO bunker fuel', 1250, 'MT', 612]],
     grnQtys: [1214], grnId: 'BDN-SIN-0087E', overbilled: 22032,
     checks: {
       'm-qty': ['fail',
@@ -295,10 +297,10 @@ export const heroCases: Case[] = [
   {
     id: 'CASE-501', invoiceId: 'inv-eac-mr-3391', category: 'PO limit exceeded',
     headline: 'Blanket PO 4500011540 would be USD 9,600.00 over its USD 500,000.00 limit',
-    escalatedBy: 'Agent: 3-way match', escalatedAt: '2026-12-03T11:55:00',
+    escalatedBy: 'Agent: 3-way match', escalatedAt: '2026-11-28T11:55:00',
     narrative: [
       `${SUPPLIER_NAMES['SUP-H5']} billed USD 31,400.00 for 86 container repairs and 190 cleanings at Mombasa.`,
-      'The Depot Repair Completion report confirms all the work, and the rates match contract CTR-EAC-2026-005.',
+      'The Depot Repair Completion report confirms all the work, and the rates match contract CT-EAC-2026-01.',
       'The annual blanket PO 4500011540 (USD 500,000.00) already has USD 478,200.00 consumed. This invoice would take it to USD 509,600.00, USD 9,600.00 over the limit.',
       'The depot bills about USD 42,000 a month, so December will need more headroom as well.',
     ],
@@ -324,7 +326,7 @@ export const heroCases: Case[] = [
   {
     id: 'CASE-502', invoiceId: 'inv-soa-qd-0917', category: 'Unusual pattern',
     headline: 'About 5× the usual amount, from an unrecognised sender domain, off-cycle',
-    escalatedBy: 'Agent: Pattern watch', escalatedAt: '2026-11-09T14:20:00',
+    escalatedBy: 'Agent: Pattern watch', escalatedAt: '2026-12-09T14:20:00',
     narrative: [
       `${SUPPLIER_NAMES['SUP-H6']} invoiced USD 46,800.00 as a lump sum for port agency and husbandry for ${VESSELS.pacificHorizon} (0175E) at Qingdao.`,
       'That is about 5× the supplier’s 12-month average of USD 9,200.00.',
@@ -346,3 +348,70 @@ export const heroCases: Case[] = [
     },
   },
 ];
+
+// ---------------------------------------------------------------- Agent verdicts (banner + queue column)
+
+const HERO_VERDICTS: Record<number, AgentVerdict> = {
+  1: {
+    headline: 'Clean match: cleared to the Payables queue with no human touch',
+    short: 'All checks passed',
+    narration: [
+      'Rates match contract CT-STS-2025-01, and the Terminal Departure Report confirms all 930 moves.',
+      'PO 4500012871 has enough balance, and nothing unusual was found.',
+    ],
+  },
+  2: {
+    headline: 'Voyage number missing: other checks paused',
+    short: 'Voyage number missing',
+    narration: [
+      `The invoice has no voyage number, so it cannot be matched to a port call for ${VESSELS.pacificHarmony}.`,
+      'The Statement of Facts for this call shows voyage 0098E. Send it back, or enter 0098E and override.',
+    ],
+    evidence: { kind: 'grn', id: 'SOF-PKG-0098E', label: 'Statement of Facts' },
+  },
+  3: {
+    headline: 'Rate is 25.00 above contract, but covered by an approved temporary rate until 31 Dec 2026',
+    short: 'Rate +25.00/TEU, covered by approval',
+    narration: [
+      '120 TEU billed at USD 310.00 against a contract rate of USD 285.00: a variance of USD 3,000.00.',
+      'The Head of Procurement approved USD 310.00 per TEU from 1 Nov to 31 Dec 2026 as a fuel surcharge.',
+    ],
+    evidence: { kind: 'approval_email', id: 'TRA-GIH-01', label: 'Approval email' },
+  },
+  4: {
+    headline: 'Overbilled by USD 6,120.00: old rate and missing volume discount',
+    short: 'Overbilled 6,120.00',
+    narration: [
+      'Addendum 2 cut this route to USD 180.00 per TEU from 1 Oct 2026, and the 10,000 TEU tier earns 3% off.',
+      'Amount due is USD 52,380.00, not USD 58,500.00. A credit note request is drafted.',
+    ],
+    evidence: { kind: 'addendum', id: 'AM-BBF-02', label: 'Addendum 2' },
+  },
+  5: {
+    headline: 'Blanket PO would go USD 9,600.00 over its limit',
+    short: 'PO limit exceeded by 9,600.00',
+    narration: [
+      'Work and rates check out, but PO 4500011540 has USD 21,800.00 left and this invoice is USD 31,400.00.',
+      'Escalated to the manager for a PO uplift.',
+    ],
+    evidence: { kind: 'po', id: '4500011540', label: 'Purchase order' },
+  },
+  6: {
+    headline: 'Three unusual signals: verify by phone before paying',
+    short: 'Amount spike, new sender, off-cycle',
+    narration: [
+      'About 5× the usual amount, sent from an unrecognised email domain, and off the supplier’s billing cycle.',
+      'Escalated to the manager. Call back on the number on record, not the one on the invoice.',
+    ],
+  },
+  7: {
+    headline: 'Billed 36.000 MT more than delivered (USD 22,032.00)',
+    short: '36.000 MT over BDN',
+    narration: [
+      'The Bunker Delivery Note shows 1,214.000 MT delivered against 1,250.000 MT billed.',
+      'Pay the delivered quantity only (USD 742,968.00). A quantity dispute is drafted.',
+    ],
+    evidence: { kind: 'grn', id: 'BDN-SIN-0087E', label: 'Bunker Delivery Note' },
+  },
+};
+for (const s of heroSpecs) if (s.hero) s.verdict = HERO_VERDICTS[s.hero];

@@ -2,17 +2,17 @@ import { CHECK_STAGES, stageOutcome } from '../data/checks';
 import type { Contract, Invoice, InvoiceStatus, PurchaseOrder } from '../types';
 import type { StoreState } from './useStore';
 
-export type QueueTab = 'needs_action' | 'payment_queue' | 'escalated';
+export type QueueTab = 'needs_action' | 'payables_queue' | 'escalated';
 export const QUEUE_TABS: { key: QueueTab; label: string }[] = [
   { key: 'needs_action', label: 'Needs action' },
-  { key: 'payment_queue', label: 'Payment queue' },
+  { key: 'payables_queue', label: 'Payables queue' },
   { key: 'escalated', label: 'Escalated to manager' },
 ];
 
 export const statusLabel: Record<InvoiceStatus, string> = {
   processing: 'Processing',
   needs_action: 'Needs review',
-  payment_queue: 'Passed',
+  payables_queue: 'In payables queue',
   escalated: 'Escalated',
   sent_back: 'Sent back',
   rejected: 'Rejected',
@@ -46,8 +46,9 @@ export function currentTier(c: Contract) {
   return { tier, next, progressPct: next ? (c.volumeYtd / next.fromQty) * 100 : 100 };
 }
 
+import { DEMO_TODAY } from '../data/demoClock';
+export { DEMO_TODAY };
 /** Days until a date string (YYYY-MM-DD) from the demo "today". */
-export const DEMO_TODAY = new Date('2026-12-07T10:00:00');
 export const daysUntil = (iso: string) => Math.round((new Date(iso).getTime() - DEMO_TODAY.getTime()) / 86_400_000);
 
 export const openCases = (s: Pick<StoreState, 'cases'>) => s.cases.filter((c) => !c.decision);
@@ -56,8 +57,14 @@ export const openCases = (s: Pick<StoreState, 'cases'>) => s.cases.filter((c) =>
 export const heroFirst = (a: Invoice, b: Invoice) =>
   (a.hero ?? 99) - (b.hero ?? 99) || b.receivedAt.localeCompare(a.receivedAt);
 
-export const CLEARED_BY_LABEL: Record<NonNullable<Invoice['clearedBy']>, string> = {
-  agents: 'Cleared by agents, no human touch',
-  analyst: 'Approved by analyst',
-  manager: 'Approved by manager',
-};
+
+/** In the Payables queue and not yet paid. Paid history has left the queue. */
+export const isOpenPayable = (inv: Invoice) => inv.status === 'payables_queue' && !inv.paidOn;
+
+/** Who or what cleared an invoice to the Payables queue. */
+export const clearedByLabel = (inv: Invoice) =>
+  inv.clearedBy === 'agents' ? 'Agents, no human touch' : inv.clearedByName ?? (inv.clearedBy ? inv.clearedBy : '—');
+
+/** Tab counts: the Payables tab counts unpaid invoices only. */
+export const queueCount = (invoices: Invoice[], tab: QueueTab) =>
+  tab === 'payables_queue' ? invoices.filter(isOpenPayable).length : countByStatus(invoices, tab);

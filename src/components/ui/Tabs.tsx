@@ -16,13 +16,13 @@ export function Tabs<K extends string>({ tabs, active, onChange }: { tabs: TabDe
           type="button"
           onClick={() => onChange(t.key)}
           className={clsx(
-            '-mb-px flex items-center gap-2 border-b-2 pb-2 pt-1 text-[15px]',
-            active === t.key ? 'border-ta-orange font-bold text-black' : 'border-transparent text-ta-grey-700 hover:text-black',
+            '-mb-px flex items-center gap-2 border-b-2 pb-2.5 pt-1 text-base font-medium transition-colors',
+            active === t.key ? 'border-ta-orange text-black' : 'border-transparent text-ta-grey-700 hover:text-black',
           )}
         >
           {t.label}
           {t.count !== undefined && (
-            <span className={clsx('rounded-bar px-1.5 text-[12px]', active === t.key ? 'bg-ta-orange text-white' : 'bg-ta-grey-150 text-black')}>
+            <span className={clsx('num rounded-full px-2 text-caption font-medium', active === t.key ? 'bg-ta-tint text-ta-brown' : 'bg-ta-grey-150 text-ta-grey-700')}>
               {t.count}
             </span>
           )}

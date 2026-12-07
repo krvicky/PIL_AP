@@ -20,7 +20,7 @@ export function Exceptions() {
         title="Exceptions"
         subtitle={`${open} case${open === 1 ? '' : 's'} waiting for your decision.`}
         actions={
-          <label className="flex items-center gap-2 text-[14px]">
+          <label className="flex items-center gap-2 text-base">
             <input type="checkbox" checked={showDecided} onChange={(e) => setShowDecided(e.target.checked)} className="accent-ta-orange" />
             Show decided
           </label>
@@ -32,12 +32,12 @@ export function Exceptions() {
         onRowClick={(r) => navigate(`/manager/exceptions/${r.id}`)}
         empty="No open cases."
         columns={[
-          { key: 'id', header: 'Case', render: (r) => <b>{r.id}</b> },
+          { key: 'id', header: 'Case', render: (r) => <span className="id-text">{r.id}</span> },
           { key: 'cat', header: 'Category', render: (r) => <Chip>{r.category}</Chip> },
           { key: 'head', header: 'Headline reason', className: 'max-w-[420px]', render: (r) => r.headline },
           { key: 'amt', header: 'Amount', align: 'right', render: (r) => { const i = invoices.find((x) => x.id === r.invoiceId); return i ? fmtMoney(i.amount, i.currency, 2) : '—'; } },
           { key: 'sup', header: 'Supplier', render: (r) => { const i = invoices.find((x) => x.id === r.invoiceId); return suppliers.find((s) => s.id === i?.supplierId)?.name; } },
-          { key: 'by', header: 'Escalated by', render: (r) => <>{r.escalatedBy}<div className="text-[12px] text-ta-grey-700">{fmtDateTime(r.escalatedAt)}</div></> },
+          { key: 'by', header: 'Escalated by', render: (r) => <>{r.escalatedBy}<div className="text-caption text-ta-grey-700">{fmtDateTime(r.escalatedAt)}</div></> },
           {
             key: 'st', header: 'Status', render: (r) => r.decision
               ? <Chip><Dot className="bg-ta-green" />Decided</Chip>

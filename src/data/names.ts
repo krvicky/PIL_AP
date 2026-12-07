@@ -43,10 +43,10 @@ export const VESSELS = {
 
 /** The shipping line that receives the invoices. */
 export const BUYER = {
-  name: 'Oceanic Container Line Pte Ltd',
-  address: 'Accounts Payable, 1 Harbour Front, Singapore',
-  apEmail: 'ap-invoices@oceanicline.example',
-  procurementEmail: 'procurement@oceanicline.example',
+  name: 'Pacific Container Lines Pte Ltd',
+  address: 'Accounts Payable, Singapore',
+  apEmail: 'ap-invoices@pacificcontainerlines.example',
+  procurementEmail: 'procurement@pacificcontainerlines.example',
 };
 
 export const PEOPLE = {

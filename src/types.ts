@@ -118,7 +118,7 @@ export type InvoiceSourceType = 'EDI' | 'Email' | 'SharePoint' | 'Manual';
 export type InvoiceStatus =
   | 'processing'
   | 'needs_action'
-  | 'payment_queue'
+  | 'payables_queue'
   | 'escalated'
   | 'sent_back'
   | 'rejected';
@@ -192,9 +192,27 @@ export interface Invoice {
   suggestedAction: SuggestedAction;
   manualUpload?: { reason: string; proofFileName: string; fileName: string };
   comments: InvoiceComment[];
+  /** Header fields not printed on the invoice, and the document the agents took them from. */
+  fieldSources?: Partial<Record<CorrectableField | 'port', string>>;
   /** Scripted demo invoice number (1–7). Pinned to the top of queues. */
   hero?: number;
   clearedBy?: 'agents' | 'analyst' | 'manager';
+  /** 'Agents' or the person who cleared it to the Payables queue. */
+  clearedByName?: string;
+  /** When it reached the Payables queue. */
+  clearedAt?: string;
+  /** When an exception was resolved (cleared, sent back or rejected). */
+  closedAt?: string;
+  /** Payment terms are 30 days from the invoice date. */
+  dueDate: string;
+  /** Paid in an earlier payment run (generated history only). Paid invoices have left the queue. */
+  paidOn?: string;
+  /** Hero-specific agent verdict. Cleared when a person changes the status; then it is derived. */
+  verdict?: AgentVerdict;
+  /** Intake progress shown by the stepper: number of check stages completed (0–4). */
+  intakeStep?: number;
+  /** True for generated history (Sep–Nov). */
+  historical?: boolean;
   /** Amount the agents found billed above what is due. Feeds the Insights KPI. */
   overbilledAmount?: number;
 }
@@ -245,12 +263,20 @@ export interface Connector {
   description: string;
 }
 
-/** Simulated invoice moving through the "Agents at work" pipeline. */
-export type PipelineStage = 'ingest' | 'completeness' | 'contract' | 'threeWay' | 'pattern';
-export interface PipelineItem {
-  id: string;
-  invoiceNo: string;
-  supplierName: string;
-  stage: PipelineStage;
-  outcome: 'pass' | 'flag';
+
+/** Plain-English verdict written by the agents for an invoice. */
+export interface AgentVerdict {
+  headline: string;
+  /** One line for the queue column. */
+  short: string;
+  narration: string[];
+  evidence?: DocRef;
 }
+
+export type ExceptionCategory =
+  | 'Missing information'
+  | 'Rate variance'
+  | 'Quantity variance'
+  | 'PO limit'
+  | 'Unusual pattern'
+  | 'Duplicate';
