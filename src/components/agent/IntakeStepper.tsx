@@ -1,6 +1,6 @@
 import clsx from 'clsx';
 import { ArrowRight, Check, Loader2 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { useInvoiceViewer } from '../../store/useInvoiceViewer';
 import { CHECK_STAGES, stageLabel, stageOutcome } from '../../data/checks';
 import { useStore } from '../../store/useStore';
 import { OUTCOME_DOT, OUTCOME_LABEL, Dot } from '../ui';
@@ -9,6 +9,7 @@ import { AgentBanner } from './Agent';
 /** Shows an invoice passing through the four agent checks as they complete (reads `intakeStep`). */
 export function IntakeStepper({ invoiceId }: { invoiceId: string }) {
   const inv = useStore((s) => s.invoices.find((i) => i.id === invoiceId));
+  const openFull = useInvoiceViewer((s) => s.open);
   const supplier = useStore((s) => s.suppliers.find((x) => x.id === inv?.supplierId));
   if (!inv) return null;
   const step = inv.intakeStep ?? CHECK_STAGES.length;
@@ -37,9 +38,9 @@ export function IntakeStepper({ invoiceId }: { invoiceId: string }) {
           {done ? (
             <>
               <div className="flex items-center gap-1 font-semibold"><Check size={14} className="text-ta-orange" /> {toPayables ? 'Sent to payables queue' : 'Sent to analyst queue'}</div>
-              <Link to={`/analyst/invoice/${inv.id}`} className="mt-1 inline-flex items-center gap-1 font-semibold text-ta-orange hover:underline">
-                Open invoice <ArrowRight size={13} />
-              </Link>
+              <button type="button" onClick={() => openFull(inv.id)} className="mt-1 inline-flex items-center gap-1 font-semibold text-ta-orange hover:underline">
+                View full analysis <ArrowRight size={13} />
+              </button>
             </>
           ) : <span className="text-ta-grey-600">Routing…</span>}
         </li>

@@ -8,11 +8,15 @@ import { USERS, useStore } from '../store/useStore';
 import type { Persona } from '../types';
 import { AgentLegend } from '../components/agent/Agent';
 import { DocumentModal } from '../components/documents/DocumentModal';
+import { InvoiceViewerModal } from '../components/invoice/InvoiceViewerModal';
+import { useInvoiceViewer } from '../store/useInvoiceViewer';
 import { Toast } from '../components/ui/Toast';
 import { initials as toInitials } from '../components/ui/Cells';
 import { PERSONAS, personaFromPath } from './nav';
 
 function GlobalSearch() {
+  const { pathname } = useLocation();
+  const openFull = useInvoiceViewer((s) => s.open);
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
   const invoices = useStore((s) => s.invoices);
@@ -60,7 +64,11 @@ function GlobalSearch() {
             <button
               key={inv.id}
               type="button"
-              onMouseDown={() => { navigate(`/analyst/invoice/${inv.id}`); setQ(''); }}
+              onMouseDown={() => {
+                if (personaFromPath(pathname) === 'analyst') navigate(`/analyst/invoice/${inv.id}`, { state: { from: pathname } });
+                else openFull(inv.id);
+                setQ('');
+              }}
               className="flex w-full items-center justify-between px-3 py-2 text-left text-base hover:bg-ta-tint-2"
             >
               <span><span className="id-text">{inv.invoiceNo}</span> · {sup}</span>
@@ -163,6 +171,7 @@ export function AppShell() {
             <Outlet />
           </div>
         </main>
+        <InvoiceViewerModal />
         <DocumentModal />
         <Toast />
       </div>

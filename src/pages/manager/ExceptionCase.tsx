@@ -1,7 +1,9 @@
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Maximize2 } from 'lucide-react';
+import { useEffect } from 'react';
+import { useInvoiceViewer } from '../../store/useInvoiceViewer';
 import { AgentBanner, AgentCard } from '../../components/agent/Agent';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { AuditTrail } from '../../components/audit/AuditTrail';
 import { DocLink } from '../../components/documents/DocumentModal';
 import { ContractDocument, PurchaseOrderDocument, ReceiptDocument } from '../../components/documents/Documents';
@@ -29,6 +31,10 @@ function CaseView({ c }: { c: Case }) {
   const [note, setNote] = useState('');
   const [noteError, setNoteError] = useState(false);
   const [reply, setReply] = useState('');
+  const openFull = useInvoiceViewer((s) => s.open);
+  // Deep link: ?view=full opens the full analysis straight away.
+  const [params] = useSearchParams();
+  useEffect(() => { if (params.get('view') === 'full' && c.invoiceId) openFull(c.invoiceId); }, [params, c.invoiceId, openFull]);
   const analystNote = [...c.thread].reverse().find((m) => m.role === 'analyst');
   const decide = (outcome: CaseDecision) => {
     // A note is required to reject or to ask for more information.
@@ -79,7 +85,7 @@ function CaseView({ c }: { c: Case }) {
                         <span>{stageLabel[st]}</span><OutcomeChip outcome={stageOutcome(invoice.checks[st])} />
                       </div>
                     ))}
-                    <Link to={`/analyst/invoice/${invoice.id}`} className="inline-block pt-1 text-sm font-semibold text-ta-orange hover:underline">Open full analyst view</Link>
+                    <Button size="sm" variant="secondary" className="mt-1" onClick={() => openFull(invoice.id)}><Maximize2 size={14} /> View full analysis</Button>
                   </div>
                 </div>
               )}
@@ -99,7 +105,7 @@ function CaseView({ c }: { c: Case }) {
                 <div className="grid grid-cols-2 gap-4">
                   <div className="max-h-[460px] overflow-y-auto rounded-card bg-ta-grey-100 p-3"><ContractDocument contract={contract} supplier={supplier} /></div>
                   <Panel className="self-start p-4 text-base">
-                    <Link to={`/admin/contracts/${contract.id}`} className="font-semibold hover:text-ta-orange">{contract.id} · {contract.serviceType}</Link>
+                    <DocLink doc={{ kind: 'contract', id: contract.id }}>{contract.id} · {contract.serviceType}</DocLink>
                     <div className="mb-2 text-ta-grey-700">{fmtDate(contract.validFrom)} – {fmtDate(contract.validTo)}</div>
                     {[...contract.amendments, ...contract.tempRateApprovals].length === 0 && <div className="text-ta-grey-700">No amendments or time-bound approvals.</div>}
                     {contract.amendments.map((a) => (

@@ -156,16 +156,19 @@ export function useInvoiceActions(invoice: Invoice) {
 
 /** The agent's drafted action. Confirm runs it as drafted, Edit opens it for changes. Nothing is sent without Confirm. */
 export function SuggestedActionCard({ invoice, onConfirm, onEdit }: {
-  invoice: Invoice; onConfirm: (a: SuggestedActionType, text: string) => void; onEdit: (a: SuggestedActionType, text: string) => void;
+  invoice: Invoice;
+  /** Leave out both handlers for a read-only card (e.g. the manager's full view). */
+  onConfirm?: (a: SuggestedActionType, text: string) => void;
+  onEdit?: (a: SuggestedActionType, text: string) => void;
 }) {
   const s = invoice.suggestedAction;
-  const actionable = isActionable(invoice);
+  const actionable = isActionable(invoice) && !!onConfirm;
   const text = s.draft ? s.draft.body.join('\n\n') : s.action === 'approve' ? '' : s.rationale;
   return (
     <AgentCard
       title={s.draft ? DRAFT_LABEL[s.draft.kind] : 'Agent recommendation'}
-      onConfirm={actionable ? () => onConfirm(s.action, text) : undefined}
-      onEdit={actionable && s.action !== 'approve' ? () => onEdit(s.action, text) : undefined}
+      onConfirm={actionable ? () => onConfirm!(s.action, text) : undefined}
+      onEdit={actionable && onEdit && s.action !== 'approve' ? () => onEdit(s.action, text) : undefined}
       confirmLabel={s.action === 'override' ? 'Confirm and add comment' : s.action === 'escalate' ? 'Confirm and write to manager' : s.action === 'ask_info' ? 'Confirm: send request and hold' : `Confirm: ${ACTION_LABEL[s.action].toLowerCase()}`}
     >
       <div className="font-semibold">{ACTION_LABEL[s.action]}</div>
@@ -177,7 +180,7 @@ export function SuggestedActionCard({ invoice, onConfirm, onEdit }: {
           {s.draft.body.map((p, i) => <p key={i} className="mb-1.5">{p}</p>)}
         </div>
       )}
-      {!actionable && <p className="mt-2 text-caption text-ta-grey-700">No action needed now: {statusLabel[invoice.status].toLowerCase()}.</p>}
+      {!isActionable(invoice) && <p className="mt-2 text-caption text-ta-grey-700">No action needed now: {statusLabel[invoice.status].toLowerCase()}.</p>}
     </AgentCard>
   );
 }

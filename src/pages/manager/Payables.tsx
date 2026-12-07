@@ -4,7 +4,8 @@ import { AgentChip } from '../../components/agent/Agent';
 import { AuditTrail } from '../../components/audit/AuditTrail';
 import { DocLink } from '../../components/documents/DocumentModal';
 import { AgeCell } from '../../components/ui/AgeCell';
-import { DataTable, Modal, PageHeader, SourceBadge } from '../../components/ui';
+import { Button, DataTable, Modal, PageHeader, SourceBadge } from '../../components/ui';
+import { useInvoiceViewer } from '../../store/useInvoiceViewer';
 import { appNow, TODAY_ISO } from '../../data/clock';
 import { agentVerdict } from '../../data/verdicts';
 import { fmtDate, fmtDateTime, fmtMoney } from '../../format';
@@ -15,6 +16,7 @@ import { useStore } from '../../store/useStore';
 export function Payables() {
   const { invoices, suppliers } = useStore();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const openFull = useInvoiceViewer((s) => s.open);
   const selected = invoices.find((i) => i.id === selectedId) ?? null;
   const rows = useMemo(
     () => invoices.filter(isOpenPayable).sort((a, b) => a.dueDate.localeCompare(b.dueDate) || (b.clearedAt ?? '').localeCompare(a.clearedAt ?? '')),
@@ -66,7 +68,10 @@ export function Payables() {
                 <div className="font-medium">{supplierName(selected.supplierId)} · {fmtMoney(selected.amount, selected.currency, 2)}</div>
                 <div className="text-ta-grey-700">{agentVerdict(selected).short} · cleared by {clearedByLabel(selected)}</div>
               </div>
-              <DocLink doc={{ kind: 'invoice', id: selected.id }}><FileText size={13} /> View invoice</DocLink>
+              <span className="flex shrink-0 items-center gap-3">
+                <DocLink doc={{ kind: 'invoice', id: selected.id }}><FileText size={13} /> View invoice</DocLink>
+                <Button size="sm" variant="secondary" onClick={() => { const id = selected.id; setSelectedId(null); openFull(id); }}>View full analysis</Button>
+              </span>
             </div>
             <AuditTrail invoice={selected} />
           </div>

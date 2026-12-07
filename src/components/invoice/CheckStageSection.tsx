@@ -1,6 +1,5 @@
 import clsx from 'clsx';
-import { ChevronDown, ChevronRight, FileText, ListChecks, Mail } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { ChevronDown, ChevronRight, FileText, Info, ListChecks, Mail } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { COMPLETENESS_FIELDS, stageLabel, stageOutcome } from '../../data/checks';
 import { RESPONSE_LABEL, responseFor } from '../../data/engine';
@@ -39,9 +38,9 @@ export function CheckStageSection({ stage, checks, children, defaultOpen, amount
           {isCompleteness && (
             <div className="mb-3 flex items-center justify-between text-sm text-ta-grey-700">
               <span>{fieldChecks.length} fields required for this supplier type · {fieldChecks.filter((c) => c.result !== 'pass').length} missing</span>
-              <Link to="/admin/validation-engine" className="inline-flex items-center gap-1 font-medium text-ta-orange hover:underline">
-                <ListChecks size={13} /> Configured in Validation engine
-              </Link>
+              <span className="inline-flex cursor-help items-center gap-1 font-medium text-ta-charcoal" title="Set by your administrator in the Validation engine">
+                <ListChecks size={13} /> Configured in Validation engine <Info size={13} className="text-ta-grey-600" />
+              </span>
             </div>
           )}
           <ul className="space-y-2">

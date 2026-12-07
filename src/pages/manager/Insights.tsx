@@ -11,6 +11,7 @@ import {
   cashView, DEFAULT_MONTH, discountWatch, exceptionAgeing, expiringContracts, MONTHS, monthStats, pctChange, poForecast,
   prevMonth, splitRows, type MonthKey,
 } from '../../store/insights';
+import { useDocViewer } from '../../store/useDocViewer';
 import { useStore } from '../../store/useStore';
 
 // Guide §7: single series orange, previous period muted grey, #EBEBEB gridlines, 12px #595959 axis labels.
@@ -72,6 +73,7 @@ const Section = ({ title, sub, children }: { title: string; sub?: string; childr
 
 export function Insights() {
   const { invoices, suppliers, contracts, purchaseOrders } = useStore();
+  const openDoc = useDocViewer((s) => s.open);
   const [month, setMonth] = useState<MonthKey>(DEFAULT_MONTH);
   const input = useMemo(() => ({ invoices, suppliers, contracts, purchaseOrders }), [invoices, suppliers, contracts, purchaseOrders]);
   const prevKey = prevMonth(month);
@@ -249,10 +251,11 @@ export function Insights() {
                     <div className="label-caps mb-1">{b.label} · {b.list.length}</div>
                     {b.list.length === 0 && <div className="text-sm text-ta-grey-600">None</div>}
                     {b.list.map(({ c, days }) => (
-                      <Link key={c.id} to={`/admin/contracts/${c.id}`} className="mb-1.5 block rounded-bar border border-ta-grey-150 px-2 py-1.5 text-sm hover:bg-ta-tint-2">
+                      <button key={c.id} type="button" onClick={() => openDoc({ kind: 'contract', id: c.id })}
+                        className="mb-1.5 block w-full rounded-bar border border-ta-grey-150 px-2 py-1.5 text-left text-sm hover:bg-ta-tint-2">
                         <span className="id-text">{c.id}</span>
                         <div className="text-caption text-ta-grey-700">{supplier(c.supplierId)?.name} · {fmtDate(c.validTo)} · {days} days</div>
-                      </Link>
+                      </button>
                     ))}
                   </div>
                 ))}
