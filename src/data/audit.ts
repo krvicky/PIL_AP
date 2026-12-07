@@ -1,6 +1,6 @@
 import type { AuditEvent, Case, Invoice } from '../types';
 import { CHECK_STAGES, stageLabel } from './checks';
-import { addMinutes } from './demoClock';
+import { addMinutes } from './clock';
 import { PEOPLE } from './names';
 
 /** Deterministic audit trail for every seeded invoice: intake, each agent check, routing and human resolution. */

@@ -10,6 +10,8 @@ export interface Supplier {
   country: string;
   port: Port;
   taxId: string;
+  /** Remittance account on the supplier master (masked). */
+  bankAccount: string;
   emailDomain: string;
   phone: string;
   address: string;
@@ -179,6 +181,9 @@ export interface Invoice {
   route?: string;
   serviceDate: string;
   supplierTaxId: string;
+  bankDetails: string;
+  /** Reference of the GRN / service confirmation document. '' = none quoted. */
+  serviceConfirmationRef: string;
   receivedAt: string;
   invoiceDate: string;
   currency: string;
@@ -218,7 +223,8 @@ export interface Invoice {
 }
 
 /** Fields an analyst can correct when overriding a completeness failure. */
-export type CorrectableField = 'poId' | 'contractId' | 'vessel' | 'voyage' | 'serviceDate' | 'supplierTaxId' | 'currency';
+export type CorrectableField =
+  | 'poId' | 'contractId' | 'vessel' | 'voyage' | 'serviceDate' | 'supplierTaxId' | 'currency' | 'bankDetails' | 'serviceConfirmationRef';
 
 export interface SimilarCase {
   id: string;
@@ -271,6 +277,8 @@ export interface AgentVerdict {
   short: string;
   narration: string[];
   evidence?: DocRef;
+  /** Stage outcomes this text was written for; when the checks change, the verdict is derived instead. */
+  forOutcomes?: string;
 }
 
 export type ExceptionCategory =

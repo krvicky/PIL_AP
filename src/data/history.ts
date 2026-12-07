@@ -6,7 +6,7 @@
  *  - Shandong Ocean Agency bills about USD 9,200 once a month, always in the last week.
  */
 import type { Contract, PurchaseOrder, Supplier, SupplierType } from '../types';
-import { addDays, addMinutes, DEMO_TODAY_ISO } from './demoClock';
+import { addDays, addMinutes, TODAY_ISO } from './clock';
 import type { InvoiceSpec } from './invoices';
 import { PEOPLE, VESSELS } from './names';
 
@@ -117,7 +117,7 @@ export function buildHistorySpecs(suppliers: Supplier[], contracts: Contract[], 
       if (s.status !== 'payables_queue') continue;
       const due = addDays(s.invoiceDate!, 30);
       const overdue = isNov && rnd() < 0.35;
-      if (due < DEMO_TODAY_ISO && !overdue) s.paidOn = due;
+      if (due < TODAY_ISO && !overdue) s.paidOn = due;
     }
     specs.push(...monthSpecs);
   }

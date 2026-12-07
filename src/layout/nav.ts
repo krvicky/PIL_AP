@@ -1,4 +1,4 @@
-import { FileStack, FileText, Inbox, LayoutDashboard, Package, ShieldAlert, Wallet, type LucideIcon } from 'lucide-react';
+import { FileStack, FileText, Inbox, LayoutDashboard, ListChecks, Package, ShieldAlert, Wallet, type LucideIcon } from 'lucide-react';
 import type { Persona } from '../types';
 
 export interface NavItem {
@@ -10,7 +10,7 @@ export interface NavItem {
 export const PERSONAS: Record<Persona, { label: string; home: string; blurb: string; nav: NavItem[] }> = {
   analyst: {
     label: 'AP Analyst',
-    home: '/analyst/queue',
+    home: '/analyst/queue?tab=needs_action',
     blurb: 'Clear the invoices the agents flag, with their findings and drafts ready.',
     nav: [
       { to: '/analyst/queue', label: 'Invoice queue', icon: Inbox },
@@ -29,11 +29,12 @@ export const PERSONAS: Record<Persona, { label: string; home: string; blurb: str
   admin: {
     label: 'Admin',
     home: '/admin/sources',
-    blurb: 'Connect invoice and contract sources, and manage POs and receipts.',
+    blurb: 'Connect invoice and contract sources, set check rules, and manage POs and receipts.',
     nav: [
       { to: '/admin/sources', label: 'Invoice sources', icon: FileStack },
       { to: '/admin/contracts', label: 'Contracts', icon: FileText },
       { to: '/admin/po-grn', label: 'POs & receipts', icon: Package },
+      { to: '/admin/rules', label: 'Check rules', icon: ListChecks },
     ],
   },
 };

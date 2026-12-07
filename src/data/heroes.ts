@@ -1,6 +1,6 @@
 /**
  * Seven scripted "hero" invoices (H1–H7). Their numbers are shown next to real invoice
- * images in the demo, so every amount here is exact. All amounts are USD.
+ * invoice images, so every amount here is exact. All amounts are USD.
  * Names come from names.ts so they can be swapped in one place.
  */
 import type { AgentVerdict, Case, Contract, PurchaseOrder, Supplier } from '../types';
@@ -12,13 +12,13 @@ const SIGN_OFF = ['Kind regards,', `Accounts Payable, ${BUYER.name}`];
 // ---------------------------------------------------------------- Suppliers
 
 export const heroSuppliers: Supplier[] = [
-  { id: 'SUP-H1', name: SUPPLIER_NAMES['SUP-H1'], type: 'terminal', country: 'Singapore', port: 'Singapore', taxId: 'SG-GST-200811234D', emailDomain: 'straitsterminal.example', phone: '+65 6200 1001', address: '7 Keppel Terminal Avenue, Singapore' },
-  { id: 'SUP-H2', name: SUPPLIER_NAMES['SUP-H2'], type: 'port-agent', country: 'Malaysia', port: 'Port Klang', taxId: 'MY-SST-B16-1711-32004410', emailDomain: 'klangmaritime.example', phone: '+60 3 3200 1002', address: 'Jalan Pelabuhan Utara, Port Klang, Selangor' },
-  { id: 'SUP-H3', name: SUPPLIER_NAMES['SUP-H3'], type: 'haulier', country: 'UAE', port: 'Jebel Ali', taxId: 'AE-TRN-100398765400003', emailDomain: 'gulfinlandhaulage.example', phone: '+971 4 880 1003', address: 'Jebel Ali Industrial Area 1, Dubai' },
-  { id: 'SUP-H4', name: SUPPLIER_NAMES['SUP-H4'], type: 'feeder', country: 'Bangladesh', port: 'Singapore', taxId: 'BD-BIN-000123456-0101', emailDomain: 'bobfeeders.example', phone: '+880 31 250 1004', address: 'Agrabad Commercial Area, Chittagong' },
-  { id: 'SUP-H5', name: SUPPLIER_NAMES['SUP-H5'], type: 'depot', country: 'Kenya', port: 'Mombasa', taxId: 'KE-PIN-P052345678S', emailDomain: 'eacdepot.example', phone: '+254 41 220 1005', address: 'Port Reitz Road, Mombasa' },
-  { id: 'SUP-H6', name: SUPPLIER_NAMES['SUP-H6'], type: 'port-agent', country: 'China', port: 'Qingdao', taxId: 'CN-USCC-91370211MA3D5678Y', emailDomain: 'shandongoceanagency.example', phone: '+86 532 8000 6006', address: 'Xinjiang Road, Shibei District, Qingdao' },
-  { id: 'SUP-H7', name: SUPPLIER_NAMES['SUP-H7'], type: 'bunker', country: 'Singapore', port: 'Singapore', taxId: 'SG-GST-201502345H', emailDomain: 'lioncitymarinefuels.example', phone: '+65 6200 1007', address: '12 Pulau Bukom Road, Singapore' },
+  { id: 'SUP-H1', name: SUPPLIER_NAMES['SUP-H1'], type: 'terminal', country: 'Singapore', port: 'Singapore', taxId: 'SG-GST-200811234D', bankAccount: 'DBS ••••9481', emailDomain: 'straitsterminal.example', phone: '+65 6200 1001', address: '7 Keppel Terminal Avenue, Singapore' },
+  { id: 'SUP-H2', name: SUPPLIER_NAMES['SUP-H2'], type: 'port-agent', country: 'Malaysia', port: 'Port Klang', taxId: 'MY-SST-B16-1711-32004410', bankAccount: 'Maybank ••••9482', emailDomain: 'klangmaritime.example', phone: '+60 3 3200 1002', address: 'Jalan Pelabuhan Utara, Port Klang, Selangor' },
+  { id: 'SUP-H3', name: SUPPLIER_NAMES['SUP-H3'], type: 'haulier', country: 'UAE', port: 'Jebel Ali', taxId: 'AE-TRN-100398765400003', bankAccount: 'Emirates NBD ••••9483', emailDomain: 'gulfinlandhaulage.example', phone: '+971 4 880 1003', address: 'Jebel Ali Industrial Area 1, Dubai' },
+  { id: 'SUP-H4', name: SUPPLIER_NAMES['SUP-H4'], type: 'feeder', country: 'Bangladesh', port: 'Singapore', taxId: 'BD-BIN-000123456-0101', bankAccount: 'Sonali Bank ••••9484', emailDomain: 'bobfeeders.example', phone: '+880 31 250 1004', address: 'Agrabad Commercial Area, Chittagong' },
+  { id: 'SUP-H5', name: SUPPLIER_NAMES['SUP-H5'], type: 'depot', country: 'Kenya', port: 'Mombasa', taxId: 'KE-PIN-P052345678S', bankAccount: 'KCB ••••9485', emailDomain: 'eacdepot.example', phone: '+254 41 220 1005', address: 'Port Reitz Road, Mombasa' },
+  { id: 'SUP-H6', name: SUPPLIER_NAMES['SUP-H6'], type: 'port-agent', country: 'China', port: 'Qingdao', taxId: 'CN-USCC-91370211MA3D5678Y', bankAccount: 'Bank of China ••••9486', emailDomain: 'shandongoceanagency.example', phone: '+86 532 8000 6006', address: 'Xinjiang Road, Shibei District, Qingdao' },
+  { id: 'SUP-H7', name: SUPPLIER_NAMES['SUP-H7'], type: 'bunker', country: 'Singapore', port: 'Singapore', taxId: 'SG-GST-201502345H', bankAccount: 'DBS ••••9487', emailDomain: 'lioncitymarinefuels.example', phone: '+65 6200 1007', address: '12 Pulau Bukom Road, Singapore' },
 ];
 
 // ---------------------------------------------------------------- Contracts

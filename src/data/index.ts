@@ -1,3 +1,4 @@
+import { DEFAULT_RULES } from './checkRules';
 import { seedAuditTrail } from './audit';
 import { backgroundCases } from './cases';
 import { backgroundContracts } from './contracts';
@@ -40,8 +41,12 @@ function buildSeed() {
     })),
     /** Which incoming invoice each connector delivers next on "Sync now". */
     incomingCursor: {} as Record<string, number>,
-    /** Seeded "last visit" for the analyst banner; fixed so the demo is repeatable. */
+    /** Seeded "last visit" for the analyst banner; fixed so the queue banner is stable. */
     analystLastVisit: '2026-12-01T00:00:00',
+    /** Admin › Check rules: which fields the Completeness check requires per supplier type. */
+    checkRules: structuredClone(DEFAULT_RULES),
+    rulesChangedBy: 'System defaults',
+    rulesChangedAt: '2026-11-01T09:00:00',
   };
 }
 

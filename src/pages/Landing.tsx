@@ -1,9 +1,8 @@
 import { ArrowRight, Briefcase, Settings, UserCheck, type LucideIcon } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { OrangeArc } from '../components/ui';
-import { APP_NAME, APP_TAGLINE, LEGAL_LINE, LOGO_SRC } from '../config';
+import { APP_NAME, LEGAL_LINE, LOGO_SRC } from '../config';
 import { PERSONAS } from '../layout/nav';
-import { ResetDemoLink } from '../layout/AppShell';
 import type { Persona } from '../types';
 
 const ICONS: Record<Persona, LucideIcon> = { analyst: UserCheck, manager: Briefcase, admin: Settings };
@@ -14,12 +13,10 @@ export function Landing() {
       <OrangeArc size={560} className="pointer-events-none absolute -bottom-10 -right-10" />
       <div className="flex items-center justify-between">
         <img src={LOGO_SRC} alt="Tiger Analytics" className="h-10" />
-        <ResetDemoLink />
       </div>
 
       <div className="mt-20 max-w-[760px]">
         <h1 className="font-display text-display font-semibold tracking-[-0.02em] text-ta-orange">{APP_NAME}</h1>
-        <p className="mt-3 max-w-[620px] text-md text-ta-grey-700">{APP_TAGLINE}</p>
       </div>
 
       <div className="mt-14 grid max-w-[1000px] grid-cols-3 gap-6">

@@ -46,10 +46,10 @@ export function currentTier(c: Contract) {
   return { tier, next, progressPct: next ? (c.volumeYtd / next.fromQty) * 100 : 100 };
 }
 
-import { DEMO_TODAY } from '../data/demoClock';
-export { DEMO_TODAY };
+import { TODAY } from '../data/clock';
+export { TODAY };
 /** Days until a date string (YYYY-MM-DD) from the demo "today". */
-export const daysUntil = (iso: string) => Math.round((new Date(iso).getTime() - DEMO_TODAY.getTime()) / 86_400_000);
+export const daysUntil = (iso: string) => Math.round((new Date(iso).getTime() - TODAY.getTime()) / 86_400_000);
 
 export const openCases = (s: Pick<StoreState, 'cases'>) => s.cases.filter((c) => !c.decision);
 

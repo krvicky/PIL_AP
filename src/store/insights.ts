@@ -4,7 +4,7 @@
  * Months are grouped by invoice date.
  */
 import { EXCEPTION_CATEGORIES, exceptionCategory, stageOutcome } from '../data/checks';
-import { DEMO_TODAY, DEMO_TODAY_ISO, addDays, daysBetween } from '../data/demoClock';
+import { TODAY, TODAY_ISO, addDays, daysBetween } from '../data/clock';
 import { supplierTypeLabel } from '../data/suppliers';
 import type { Contract, ExceptionCategory, Invoice, InvoiceSourceType, PurchaseOrder, Supplier } from '../types';
 import { currentTier, isOpenPayable } from './selectors';
@@ -26,7 +26,7 @@ export type MonthKey = (typeof MONTHS)[number]['key'];
 export const DEFAULT_MONTH: MonthKey = '2026-11';
 
 export const prevMonth = (m: MonthKey): MonthKey | undefined => MONTHS[MONTHS.findIndex((x) => x.key === m) - 1]?.key;
-const monthEnd = (m: MonthKey) => (m === '2026-12' ? DEMO_TODAY.toISOString() : `${addDays(`${m}-28`, 4).slice(0, 7)}-01T00:00:00`);
+const monthEnd = (m: MonthKey) => (m === '2026-12' ? TODAY.toISOString() : `${addDays(`${m}-28`, 4).slice(0, 7)}-01T00:00:00`);
 
 export const inMonth = (inv: Invoice, m: string) => inv.invoiceDate.startsWith(m);
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
@@ -112,7 +112,7 @@ export function exceptionAgeing(input: InsightsInput) {
     { label: '15+ days', min: 15, max: Infinity },
   ];
   return buckets.map((b) => {
-    const list = open.filter((i) => { const d = Math.floor(daysBetween(i.receivedAt, DEMO_TODAY.toISOString())); return d >= b.min && d <= b.max; });
+    const list = open.filter((i) => { const d = Math.floor(daysBetween(i.receivedAt, TODAY.toISOString())); return d >= b.min && d <= b.max; });
     return { name: b.label, count: list.length, value: sum(list.map((i) => i.amount)) };
   });
 }
@@ -120,7 +120,7 @@ export function exceptionAgeing(input: InsightsInput) {
 /** Unpaid invoices in the Payables queue by due date (payment terms 30 days). Windows are cumulative. */
 export function cashView(input: InsightsInput) {
   const open = input.invoices.filter(isOpenPayable);
-  const days = (i: Invoice) => daysBetween(DEMO_TODAY_ISO, i.dueDate);
+  const days = (i: Invoice) => daysBetween(TODAY_ISO, i.dueDate);
   const row = (label: string, list: Invoice[]) => ({ label, count: list.length, value: sum(list.map((i) => i.amount)) });
   return [
     row('Overdue', open.filter((i) => days(i) < 0)),
@@ -131,7 +131,7 @@ export function cashView(input: InsightsInput) {
 }
 
 export function expiringContracts(input: InsightsInput) {
-  const live = input.contracts.filter((c) => c.status !== 'draft').map((c) => ({ c, days: Math.round(daysBetween(DEMO_TODAY_ISO, c.validTo)) }));
+  const live = input.contracts.filter((c) => c.status !== 'draft').map((c) => ({ c, days: Math.round(daysBetween(TODAY_ISO, c.validTo)) }));
   return [30, 60, 90].map((limit, i) => ({
     label: ['0–30 days', '31–60 days', '61–90 days'][i],
     list: live.filter((x) => x.days >= 0 && x.days <= limit && x.days > (i === 0 ? -1 : [30, 60][i - 1])).sort((a, b) => a.days - b.days),
@@ -141,11 +141,11 @@ export function expiringContracts(input: InsightsInput) {
 /** Run-rate forecast for each PO, with pending invoices that would exceed it. */
 export function poForecast(input: InsightsInput) {
   return input.purchaseOrders.map((po) => {
-    const months = Math.max(1, daysBetween(po.createdAt, DEMO_TODAY.toISOString()) / 30);
+    const months = Math.max(1, daysBetween(po.createdAt, TODAY.toISOString()) / 30);
     const burn = po.consumedValue / months;
     const remaining = po.value - po.consumedValue;
     const monthsLeft = burn > 0 ? remaining / burn : Infinity;
-    const runOut = new Date(DEMO_TODAY.getTime() + monthsLeft * 30 * 86_400_000);
+    const runOut = new Date(TODAY.getTime() + monthsLeft * 30 * 86_400_000);
     const pending = sum(input.invoices
       .filter((i) => i.poId === po.id && (i.status === 'needs_action' || i.status === 'escalated' || i.status === 'processing'))
       .map((i) => i.amount));

@@ -1,5 +1,5 @@
 /**
- * All supplier, vessel and people names in the demo are fictional placeholders.
+ * All supplier, vessel and people names in the app are fictional placeholders.
  * Change them here; every screen and generated document reads from this file.
  */
 export const SUPPLIER_NAMES = {

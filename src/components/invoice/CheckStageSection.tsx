@@ -1,11 +1,15 @@
 import clsx from 'clsx';
-import { ChevronDown, ChevronRight, FileText, Mail } from 'lucide-react';
+import { ChevronDown, ChevronRight, FileText, ListChecks, Mail } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useState, type ReactNode } from 'react';
 import { stageLabel, stageOutcome } from '../../data/checks';
-import type { CheckResult, CheckStage } from '../../types';
+import type { CheckOutcome, CheckResult, CheckStage } from '../../types';
 import { AgentChip } from '../agent/Agent';
 import { DocLink } from '../documents/DocumentModal';
 import { Dot, OUTCOME_DOT, OutcomeChip } from '../ui';
+
+/** How a completeness result reads for a single field. */
+const FIELD_STATE: Record<CheckOutcome, string> = { pass: 'Present', fail: 'Missing', review: 'Missing · overridden', na: 'Not required', not_run: '' };
 
 export function CheckStageSection({ stage, checks, children, defaultOpen }: {
   stage: CheckStage; checks: CheckResult[]; children?: ReactNode; defaultOpen?: boolean;
@@ -15,6 +19,7 @@ export function CheckStageSection({ stage, checks, children, defaultOpen }: {
   const relevant = checks.filter((c) => c.result !== 'na');
   const passed = relevant.filter((c) => c.result === 'pass').length;
   const notRun = outcome === 'not_run';
+  const isCompleteness = stage === 'completeness';
   return (
     <div className={clsx('rounded-card border border-ta-grey-150 shadow-card', notRun ? 'bg-ta-grey-50' : 'bg-white')}>
       <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center gap-3 px-4 py-3 text-left">
@@ -25,6 +30,14 @@ export function CheckStageSection({ stage, checks, children, defaultOpen }: {
       </button>
       {open && (
         <div className="border-t border-ta-grey-200 px-4 py-3">
+          {isCompleteness && (
+            <div className="mb-3 flex items-center justify-between text-sm text-ta-grey-700">
+              <span>{relevant.length} fields required for this supplier type · {relevant.length - passed} missing</span>
+              <Link to="/admin/rules" className="inline-flex items-center gap-1 font-medium text-ta-orange hover:underline">
+                <ListChecks size={13} /> Required by check rules
+              </Link>
+            </div>
+          )}
           <ul className="space-y-2">
             {checks.map((c) => (
               <li key={c.id} className="flex gap-3">
@@ -32,6 +45,11 @@ export function CheckStageSection({ stage, checks, children, defaultOpen }: {
                 <div>
                   <div className={clsx('text-base', (c.result === 'fail' || c.result === 'review') && 'font-semibold', c.result === 'not_run' && 'text-ta-grey-700')}>
                     {c.label}
+                    {isCompleteness && (
+                      <span className="ml-2 text-caption font-medium text-ta-grey-700">
+                        {FIELD_STATE[c.result]}
+                      </span>
+                    )}
                   </div>
                   <div className="text-sm text-ta-grey-700">{c.reason}</div>
                   {c.evidence?.map((e) => (

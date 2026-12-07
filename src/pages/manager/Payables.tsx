@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { AgentChip } from '../../components/agent/Agent';
 import { DocLink } from '../../components/documents/DocumentModal';
 import { DataTable, Modal, PageHeader, SourceBadge } from '../../components/ui';
-import { DEMO_TODAY_ISO } from '../../data/demoClock';
+import { TODAY_ISO } from '../../data/clock';
 import { agentVerdict } from '../../data/verdicts';
 import { fmtDate, fmtDateTime, fmtMoney } from '../../format';
 import { clearedByLabel, isOpenPayable } from '../../store/selectors';
@@ -28,7 +28,7 @@ export function Payables() {
     <div>
       <PageHeader
         title="Payables queue"
-        subtitle={`${rows.length} invoices worth ${fmtMoney(total, 'USD', 2)} cleared and waiting for payment. Read-only: the demo ends here, before ERP posting.`}
+        subtitle={`${rows.length} invoices worth ${fmtMoney(total, 'USD', 2)} cleared and waiting for payment. Read-only view.`}
       />
       <DataTable
         rows={rows}
@@ -43,8 +43,8 @@ export function Payables() {
           { key: 'inv', header: 'Invoice date', className: 'whitespace-nowrap', render: (r) => fmtDate(r.invoiceDate) },
           {
             key: 'due', header: 'Due', className: 'whitespace-nowrap', render: (r) => (
-              <span className={r.dueDate < DEMO_TODAY_ISO ? 'font-semibold text-ta-orange-deep' : ''}>
-                {fmtDate(r.dueDate)}{r.dueDate < DEMO_TODAY_ISO ? ' · overdue' : ''}
+              <span className={r.dueDate < TODAY_ISO ? 'font-semibold text-ta-orange-deep' : ''}>
+                {fmtDate(r.dueDate)}{r.dueDate < TODAY_ISO ? ' · overdue' : ''}
               </span>
             ),
           },

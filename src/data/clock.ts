@@ -1,11 +1,11 @@
-/** The demo's "today". Seed data runs up to this date. */
-export const DEMO_TODAY = new Date('2026-12-10T10:00:00');
-export const DEMO_TODAY_ISO = '2026-12-10';
+/** The app's "today". Seed data runs up to this date. */
+export const TODAY = new Date('2026-12-10T10:00:00');
+export const TODAY_ISO = '2026-12-10';
 
-/** Runtime timestamp: the demo date at the real time of day, so new events never predate the seed. */
-export function demoNow(): string {
+/** Runtime timestamp: today's date at the real time of day, so new events never predate the seed. */
+export function appNow(): string {
   const now = new Date();
-  const d = new Date(DEMO_TODAY);
+  const d = new Date(TODAY);
   d.setHours(now.getHours(), now.getMinutes(), now.getSeconds(), now.getMilliseconds());
   return d.toISOString();
 }

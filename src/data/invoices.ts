@@ -2,9 +2,10 @@ import type {
   AgentVerdict, GoodsReceipt, Invoice, InvoiceLine, InvoiceSourceType, InvoiceStatus, Port, PurchaseOrder, SuggestedAction, Supplier,
 } from '../types';
 import {
-  assembleChecks, buildLaterChecks, CHECK_STAGES, completenessChecks, RECEIPT_DOC_TYPE, stageOutcome, type CheckOverrides,
+  assembleChecks, buildLaterChecks, CHECK_STAGES, completenessChecks, outcomesKey, RECEIPT_DOC_TYPE, stageOutcome, type CheckOverrides,
 } from './checks';
-import { addDays, addMinutes } from './demoClock';
+import type { CheckRules } from './checkRules';
+import { addDays, addMinutes } from './clock';
 import { VESSELS } from './names';
 
 type LineSpec = [description: string, qty: number, unit: string, unitPrice: number];
@@ -57,6 +58,8 @@ export interface InvoiceSpec {
 export interface BuildContext {
   suppliers: Supplier[];
   purchaseOrders: PurchaseOrder[];
+  /** Check rules in force; defaults to DEFAULT_RULES. */
+  rules?: CheckRules;
 }
 
 const PASS_SUGGEST: SuggestedAction = {
@@ -100,10 +103,15 @@ export function buildInvoice(s: InvoiceSpec, ctx: BuildContext, seq: number): { 
     };
   }
 
-  // Hero invoice images print neither a tax ID nor a service date: the agents take them from the
-  // supplier master and the receipt document.
+  // Hero invoice images print no tax ID, service date, bank details or confirmation reference:
+  // the agents take them from the supplier master and the linked receipt document.
   const fieldSources: Invoice['fieldSources'] = s.hero
-    ? { supplierTaxId: 'supplier master', ...(grn ? { serviceDate: `${grn.docType} ${grn.id}` } : {}), ...s.sources }
+    ? {
+      supplierTaxId: 'supplier master',
+      bankDetails: 'supplier master',
+      ...(grn ? { serviceDate: `${grn.docType} ${grn.id}`, serviceConfirmationRef: `linked ${grn.docType}` } : {}),
+      ...s.sources,
+    }
     : s.sources;
   const header = {
     poId: s.po,
@@ -114,9 +122,11 @@ export function buildInvoice(s: InvoiceSpec, ctx: BuildContext, seq: number): { 
     serviceDate,
     supplierTaxId: s.taxId ?? supplier.taxId,
     currency: po?.currency ?? 'USD',
+    bankDetails: supplier.bankAccount,
+    serviceConfirmationRef: grn?.id ?? '',
     fieldSources,
   };
-  let { checks, deferred } = assembleChecks(completenessChecks(header, supplier.type), buildLaterChecks(s.checks));
+  let { checks, deferred } = assembleChecks(completenessChecks(header, supplier.type, ctx.rules), buildLaterChecks(s.checks));
   if (s.overridden && deferred) {
     checks = {
       completeness: checks.completeness.map((c) => (c.result === 'fail' ? { ...c, result: 'review' as const, reason: `Overridden by analyst: ${s.overridden}` } : c)),
@@ -153,7 +163,8 @@ export function buildInvoice(s: InvoiceSpec, ctx: BuildContext, seq: number): { 
     closedAt: s.closedAt,
     dueDate: addDays(invoiceDate, 30),
     paidOn: s.paidOn,
-    verdict: s.verdict,
+    // Hero text applies only while the stage outcomes are what it was written for.
+    verdict: s.verdict ? { ...s.verdict, forOutcomes: outcomesKey(checks) } : undefined,
     historical: s.historical,
     overbilledAmount: s.overbilled,
   };

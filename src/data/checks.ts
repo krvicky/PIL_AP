@@ -1,3 +1,4 @@
+import { DEFAULT_RULES, RULE_FIELDS, ruleColumnLabel, type CheckRules, type RuleField } from './checkRules';
 import type {
   ExceptionCategory, CheckOutcome, CheckResult, CheckStage, CorrectableField, Invoice, StageChecks, SupplierType,
 } from '../types';
@@ -30,29 +31,19 @@ export const RECEIPT_DOC_TYPE: Record<SupplierType, string> = {
 
 // ---------- Completeness: data-driven over the mandatory header fields ----------
 
-type HeaderField = CorrectableField | 'port';
-export const COMPLETENESS_FIELDS: { field: HeaderField; label: string }[] = [
-  { field: 'poId', label: 'PO number' },
-  { field: 'contractId', label: 'Contract reference' },
-  { field: 'vessel', label: 'Vessel name' },
-  { field: 'voyage', label: 'Voyage number' },
-  { field: 'port', label: 'Port' },
-  { field: 'serviceDate', label: 'Service date' },
-  { field: 'supplierTaxId', label: 'Supplier tax ID' },
-  { field: 'currency', label: 'Currency' },
-];
-
-const NOT_REQUIRED_BY_TYPE: Partial<Record<SupplierType, { fields: HeaderField[]; reason: string }>> = {
-  depot: { fields: ['vessel', 'voyage'], reason: 'Not required for container depot services.' },
-};
+type HeaderField = RuleField;
+/** The fields the Completeness check looks at (the rows of Admin › Check rules). */
+export const COMPLETENESS_FIELDS = RULE_FIELDS;
 
 type HeaderSource = Pick<Invoice, HeaderField> & Pick<Partial<Invoice>, 'fieldSources'>;
 
-export function completenessChecks(inv: HeaderSource, supplierType: SupplierType): CheckResult[] {
-  const notRequired = NOT_REQUIRED_BY_TYPE[supplierType];
+/** One result per field: present, missing, or not required for this supplier type by the check rules. */
+export function completenessChecks(inv: HeaderSource, supplierType: SupplierType, rules: CheckRules = DEFAULT_RULES): CheckResult[] {
   return COMPLETENESS_FIELDS.map(({ field, label }) => {
     const id = `c-${field}`;
-    if (notRequired?.fields.includes(field)) return { id, label, result: 'na', reason: notRequired.reason };
+    if (!rules[supplierType][field]) {
+      return { id, label, result: 'na', reason: `Not required by check rules for ${ruleColumnLabel(supplierType).toLowerCase()} invoices.` };
+    }
     const value = String(inv[field] ?? '').trim();
     const source = inv.fieldSources?.[field];
     return value
@@ -163,3 +154,6 @@ export function exceptionCategory(inv: Pick<Invoice, 'checks'>): ExceptionCatego
   if (id === 'p-dup') return 'Duplicate';
   return 'Unusual pattern';
 }
+
+/** Fingerprint of the four stage outcomes, e.g. "fail,not_run,not_run,not_run". */
+export const outcomesKey = (checks: StageChecks) => CHECK_STAGES.map((st) => stageOutcome(checks[st])).join(',');

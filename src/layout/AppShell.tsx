@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { ChevronDown, RotateCcw, Search } from 'lucide-react';
+import { ChevronDown, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { APP_NAME, LOGO_SRC } from '../config';
@@ -7,22 +7,8 @@ import { USERS, useStore } from '../store/useStore';
 import type { Persona } from '../types';
 import { AgentLegend } from '../components/agent/Agent';
 import { DocumentModal } from '../components/documents/DocumentModal';
+import { Toast } from '../components/ui/Toast';
 import { PERSONAS, personaFromPath } from './nav';
-
-export function ResetDemoLink({ className }: { className?: string }) {
-  const resetDemo = useStore((s) => s.resetDemo);
-  return (
-    <button
-      type="button"
-      onClick={() => {
-        if (window.confirm('Reset all demo data to the original seed?')) resetDemo();
-      }}
-      className={clsx('inline-flex items-center gap-1.5 text-sm text-ta-charcoal hover:text-ta-orange', className)}
-    >
-      <RotateCcw size={14} /> Reset demo data
-    </button>
-  );
-}
 
 function GlobalSearch() {
   const [q, setQ] = useState('');
@@ -126,7 +112,6 @@ export function AppShell() {
           ))}
         </nav>
         <div className="mt-auto flex flex-col gap-2 px-6 pb-6">
-          <ResetDemoLink />
           <Link to="/" className="text-sm text-ta-charcoal hover:text-ta-orange">← Back to start</Link>
         </div>
       </aside>
@@ -155,6 +140,7 @@ export function AppShell() {
           <Outlet />
         </main>
         <DocumentModal />
+        <Toast />
       </div>
     </div>
   );

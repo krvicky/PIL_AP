@@ -68,6 +68,26 @@ eq('Escalated pinned', top('escalated').slice(0, 2), ['EAC-MR-3391', 'SOA-QD-091
 eq('Payables pinned', top('payables_queue')[0], 'STS-2611-0482');
 eq('Current (non-history) invoices', s().invoices.filter((i) => !i.historical).length, 32);
 
+// ---------- Check rules drive the Completeness check
+const heroNos = ['STS-2611-0482', 'KMA-11-2290', 'GIH-26-7715', 'BBF-2026-1184', 'EAC-MR-3391', 'SOA-QD-0917', 'LCM-BK-5528'];
+eq('Heroes complete by default except H2', heroNos.map((n) => outcomes(n)[0]), ['pass', 'fail', 'pass', 'pass', 'pass', 'pass', 'pass']);
+eq('H2 hero verdict by default', agentVerdict(inv('KMA-11-2290')).short, 'Voyage number missing');
+const openPortAgency = s().invoices.filter((i) => (i.status === 'needs_action' || i.status === 'escalated')
+  && s().suppliers.find((x) => x.id === i.supplierId)?.type === 'port-agent').length;
+const n1 = s().setCheckRule('port-agent', 'voyage', false);
+eq('Untick voyage: N = open port-agency invoices', n1, openPortAgency);
+eq('Untick voyage: H2 completeness passes, status unchanged', [outcomes('KMA-11-2290')[0], inv('KMA-11-2290').status], ['pass', 'needs_action']);
+await new Promise((r) => setTimeout(r, STAGE_MS * 3 + 200));
+eq('Untick voyage: remaining checks ran and passed', outcomes('KMA-11-2290'), ['pass', 'pass', 'pass', 'pass']);
+eq('Untick voyage: verdict derived', agentVerdict(inv('KMA-11-2290')).short, 'All checks passed');
+s().setCheckRule('port-agent', 'voyage', true);
+eq('Re-tick voyage: H2 fails again, stages paused', outcomes('KMA-11-2290'), ['fail', 'not_run', 'not_run', 'not_run']);
+eq('Re-tick voyage: hero verdict back', agentVerdict(inv('KMA-11-2290')).short, 'Voyage number missing');
+eq('Rules changed by admin', s().rulesChangedBy, 'Sam Lee');
+s().setCheckRule('terminal', 'bankDetails', false);
+s().resetCheckRules();
+eq('Reset restores defaults', [s().checkRules.terminal.bankDetails, s().checkRules.depot.voyage, s().checkRules['port-agent'].voyage], [true, false, true]);
+
 // H2: enter voyage 0098E and override; stages 2-4 run and pass.
 s().overrideAndContinue('inv-kma-11-2290', '', { voyage: '0098E' });
 eq('H2 override w/o comment blocked', inv('KMA-11-2290').status, 'needs_action');

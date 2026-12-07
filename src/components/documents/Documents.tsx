@@ -6,7 +6,7 @@ import type {
 } from '../../types';
 
 /** Paper-style wrapper for every document generated from the data (Arial, per the guide's diagram/doc font). */
-export function DocumentFrame({ children, footnote = 'Generated from demo data.' }: { children: ReactNode; footnote?: string }) {
+export function DocumentFrame({ children, footnote = 'Generated from source data.' }: { children: ReactNode; footnote?: string }) {
   return (
     <div className="mx-auto w-full max-w-[640px] border border-ta-grey-200 bg-white p-8 font-diagram text-[12px] text-black">
       {children}
@@ -245,7 +245,7 @@ export function ApprovalEmailDocument({ doc, supplier, approval }: { doc: Source
       date={doc.sentOn ?? approval?.validFrom}
       subject={doc.subject ?? doc.title}
       body={doc.body}
-      footnote="Email copy stored with the contract. Generated from demo data."
+      footnote="Email copy stored with the contract."
     />
   );
 }

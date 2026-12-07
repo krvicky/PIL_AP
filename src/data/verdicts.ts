@@ -1,5 +1,5 @@
 import type { AgentVerdict, Invoice } from '../types';
-import { firstFinding, LATER_STAGES, missingFields, stageLabel } from './checks';
+import { firstFinding, LATER_STAGES, missingFields, outcomesKey, stageLabel } from './checks';
 
 const firstSentence = (s: string) => s.split(/(?<=\.)\s/)[0];
 
@@ -8,7 +8,7 @@ export function agentVerdict(inv: Invoice): AgentVerdict {
   if (inv.status === 'processing') {
     return { headline: 'Agents are checking this invoice', short: 'Checks in progress', narration: ['Results appear here as each check finishes.'] };
   }
-  if (inv.verdict) return inv.verdict;
+  if (inv.verdict && (!inv.verdict.forOutcomes || inv.verdict.forOutcomes === outcomesKey(inv.checks))) return inv.verdict;
 
   const lastComment = inv.comments[inv.comments.length - 1];
   if (inv.status === 'payables_queue' && inv.clearedBy && inv.clearedBy !== 'agents') {

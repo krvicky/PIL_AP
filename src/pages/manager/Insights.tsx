@@ -5,7 +5,7 @@ import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAx
 import { AgentBanner, AgentCard } from '../../components/agent/Agent';
 import { Card, Chip, DataTable, Dot, KpiTile, PageHeader, ProgressBar, Select } from '../../components/ui';
 import { EXCEPTION_CATEGORIES } from '../../data/checks';
-import { DEMO_TODAY_ISO } from '../../data/demoClock';
+import { TODAY_ISO } from '../../data/clock';
 import { fmtDate, fmtMoney, fmtNum } from '../../format';
 import {
   cashView, DEFAULT_MONTH, discountWatch, exceptionAgeing, expiringContracts, MONTHS, monthStats, pctChange, poForecast,
@@ -159,7 +159,7 @@ export function Insights() {
               </div>
             </div>
           </Card>
-          <Card title="Cash view" actions={<span className="text-caption text-ta-grey-700">Unpaid, as of {fmtDate(DEMO_TODAY_ISO)}</span>}>
+          <Card title="Cash view" actions={<span className="text-caption text-ta-grey-700">Unpaid, as of {fmtDate(TODAY_ISO)}</span>}>
             <div className="grid grid-cols-4 gap-3">
               {cash.map((c) => (
                 <div key={c.label}>
@@ -207,7 +207,7 @@ export function Insights() {
       </Section>
 
       {/* Commercial watchlist (as of today) */}
-      <Section title="Commercial watchlist" sub={`As of ${fmtDate(DEMO_TODAY_ISO)}.`}>
+      <Section title="Commercial watchlist" sub={`As of ${fmtDate(TODAY_ISO)}.`}>
         <div className="grid grid-cols-12 gap-5">
           <div className="col-span-8">
             <Card title="POs forecast to run out">

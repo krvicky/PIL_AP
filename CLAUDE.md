@@ -4,7 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-This is **Invoice Audit Workbench**, a front-end-only clickable prototype of an AI-agent-driven AP invoice audit tool for a container shipping line. It uses mock data, with no backend and no real AI calls. Tiger Analytics built it from the PIL "AI for Process – Invoice Audit POC" deck. [existing_AP_demo_brief.md](existing_AP_demo_brief.md) describes an earlier, separate demo. Do not copy its dark styling.
+This is **Invoice Processing Workbench**, a front-end-only clickable prototype of an AI-agent-driven AP invoice audit tool for a container shipping line. It uses mock data, with no backend and no real AI calls. Tiger Analytics built it from the PIL "AI for Process – Invoice Audit POC" deck. [existing_AP_demo_brief.md](existing_AP_demo_brief.md) describes an earlier, separate demo. Do not copy its dark styling.
+
+On-screen text must never call the product a "demo" (no "demo data", no "Reset demo data" button). There is no reset button; `resetData()` exists for scripts only.
 
 ## Commands
 
@@ -22,20 +24,22 @@ This is **Invoice Audit Workbench**, a front-end-only clickable prototype of an 
 - `src/data/` holds the typed seed files.
   - `names.ts` holds every supplier, vessel and person name. All of them are fictional placeholders. Change names only here.
   - `heroes.ts` holds the seven scripted hero invoices (H1–H7) with their suppliers, contracts, POs and manager cases. Their numbers must match the images in `public/samples/invoices/` exactly, so don't change amounts, dates or references without checking the image. Hero invoices are pinned to the top of the queues by `hero`.
-  - `checks.ts` is the check engine. The completeness check is computed from 8 mandatory header fields; container depots don't need vessel or voyage. `fieldSources` records fields that are not printed on the invoice and where the agents took them from. Stages 2–4 come from seeded results (`buildLaterChecks`). When completeness fails, they show as "not run" until the analyst overrides (see `deferredChecks`). `RECEIPT_DOC_TYPE` maps each supplier type to its GRN / service confirmation document.
+  - `checks.ts` is the check engine. The completeness check is computed from 10 header fields, as required by the check rules (`checkRules.ts`, edited on Admin › Check rules; by default container depots don't need vessel or voyage). `fieldSources` records fields that are not printed on the invoice and where the agents took them from. Stages 2–4 come from seeded results (`buildLaterChecks`). When completeness fails, they show as "not run" until the analyst overrides (see `deferredChecks`). `RECEIPT_DOC_TYPE` maps each supplier type to its GRN / service confirmation document.
   - `invoices.ts` builds the hero and background invoices and their receipts from short specs (`buildInvoice`).
   - `history.ts` generates a deterministic Sep–Nov 2026 history (seeded PRNG) so Insights can compare months. Two rules keep it consistent with the heroes: November's overbilling is only H4 + H7 (USD 28,152.00), and Shandong's history averages about USD 9,200 and always arrives in the last week of the month. Paid history (`paidOn`) has left the Payables queue.
   - `audit.ts` generates the audit trail for every seeded invoice. `incoming.ts` holds the invoices that "Sync now" pulls from each source.
   - `verdicts.ts` has `agentVerdict(inv)`, the one-line and banner text the agents show for an invoice. Hero invoices carry a written `verdict` until a person changes their status.
-  - `demoClock.ts` holds the demo's "today" (`DEMO_TODAY`, 10 Dec 2026) and `demoNow()` for runtime timestamps.
+  - `checkRules.ts` defines the check rules matrix (fields × supplier types) and `DEFAULT_RULES`.
+  - `clock.ts` holds the app's "today" (`TODAY`, 10 Dec 2026) and `appNow()` for runtime timestamps.
   - `getSeed()` in `index.ts` combines the hero, background and history data and returns a deep clone.
 - `src/components/agent/` is the agent visual language: `AgentBanner`, `AgentChip`, `AgentCard`, `AgentLegend` and `IntakeStepper`. Mint (`ta-agent`, `#C4FEE8`) means "produced by an agent" and must not be used anywhere else.
 - `src/components/documents/` renders the PO, GRN, contract, addendum, email and draft documents on screen from the data. `DocumentModal` is mounted once in `AppShell`; open a document with `useDocViewer().open({ kind, id })` or `<DocLink>`.
-- `src/store/useStore.ts` is the single Zustand store. It is persisted to localStorage under the key `iaw-demo-state-v3`. Bump the key when the seed changes shape.
+- `src/store/useStore.ts` is the single Zustand store. It is persisted to localStorage under the key `ipw-state-v4`. Bump the key when the seed changes shape.
   - Every action that changes an invoice's status lives in this store, records who cleared or closed it (`clearedBy`, `clearedByName`, `clearedAt`, `closedAt`) and logs an `AuditEvent`.
   - New invoices (manual upload, `syncSource`) run the four checks live, one stage every `STAGE_MS`, and end in the Payables queue or the analyst queue.
   - The flow ends at the Payables queue (`payables_queue`). There is no ERP posting.
-  - `resetDemo()` restores the seed data.
+  - `setCheckRule()` / `resetCheckRules()` change the rules and re-check the Completeness stage of every open invoice (Needs action, Escalated) of the affected supplier types. The status never changes, so a rule change can be reversed.
+  - `resetData()` restores the seed data (scripts only).
   - `selectors.ts` holds the derived values: tab counts, PO balance and discount tiers. `insights.ts` holds the pure calculations behind Manager › Insights; months are grouped by invoice date.
 - `src/components/ui/` holds the shared design-guide components. Build new screens from them.
 - `src/components/invoice/` holds the parts of the invoice detail screen.

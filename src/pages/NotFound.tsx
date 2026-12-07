@@ -4,7 +4,7 @@ import { PageHeader } from '../components/ui';
 export function NotFound() {
   return (
     <div>
-      <PageHeader title="Page not found" subtitle="This route does not exist in the demo." />
+      <PageHeader title="Page not found" subtitle="This page does not exist." />
       <Link to="/" className="font-semibold text-ta-orange">Back to start</Link>
     </div>
   );
