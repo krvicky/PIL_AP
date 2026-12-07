@@ -3,6 +3,7 @@ import { ChevronDown, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { APP_NAME, LOGO_SRC } from '../config';
+import { queueCount } from '../store/selectors';
 import { USERS, useStore } from '../store/useStore';
 import type { Persona } from '../types';
 import { AgentLegend } from '../components/agent/Agent';
@@ -82,6 +83,7 @@ export function AppShell() {
   const cfg = PERSONAS[persona];
   const user = USERS[persona];
   const initials = user.name.split(' ').map((p) => p[0]).join('');
+  const invoices = useStore((s) => s.invoices);
 
   return (
     <div className="flex h-full">
@@ -107,7 +109,10 @@ export function AppShell() {
               }
             >
               <n.icon size={17} strokeWidth={1.5} />
-              {n.label}
+              <span className="flex-1">{n.label}</span>
+              {n.count && (
+                <span className="num rounded-full bg-ta-grey-150 px-2 text-caption font-medium text-ta-charcoal">{queueCount(invoices, n.count)}</span>
+              )}
             </NavLink>
           ))}
         </nav>

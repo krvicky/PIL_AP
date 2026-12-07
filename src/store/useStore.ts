@@ -4,17 +4,20 @@ import { getSeed, type SeedData } from '../data';
 import { AGENT_ROLE, INTAKE_AGENT, isOpen, queueOf, SYSTEM } from '../data/agents';
 import { channelDetail, extractionDetail, stageDocs, stageResultDetail } from '../data/audit';
 import {
-  buildLaterChecks, CHECK_STAGES, completenessChecks, COMPLETENESS_FIELDS, LATER_STAGES, missingFields, notRunStage,
+  buildLaterChecks, CHECK_STAGES, completenessChecks, COMPLETENESS_FIELDS, LATER_STAGES, notRunStage,
   stageLabel, stageOutcome,
 } from '../data/checks';
-import { DEFAULT_RULES, RULE_COLUMNS, type RuleField } from '../data/checkRules';
+import {
+  contextFor, decide, deciderRole, DEFAULT_ENGINE, evaluateChecks, HOLD_REASON_BY_STAGE, intakePlacement, RESPONSE_LABEL,
+  suggestFor, targetPlacement, type Decision, type EngineConfig,
+} from '../data/engine';
 import { appNow } from '../data/clock';
 import { INCOMING } from '../data/incoming';
 import { buildInvoice } from '../data/invoices';
 import { PEOPLE } from '../data/names';
 import type {
   ActorType, AuditEvent, Case, CaseDecision, CaseMessage, CorrectableField, DocRef, HoldReason, Invoice, Persona,
-  StageChecks, SupplierType,
+
 } from '../types';
 
 export const USERS: Record<Persona, { name: string; role: string }> = {
@@ -54,10 +57,10 @@ interface Actions {
   addManualInvoice: (form: ManualUploadForm) => string;
   /** Pull the next waiting invoice from a source. Returns its id, or null if nothing is waiting. */
   syncSource: (connectorId: string) => string | null;
-  /** Change one cell of the check rules matrix. Returns how many open invoices were re-checked. */
-  setCheckRule: (type: SupplierType, field: RuleField, required: boolean) => number;
-  /** Restore the default check rules. Returns how many open invoices were re-checked. */
-  resetCheckRules: () => number;
+  /** Save Validation engine settings (all changes together). Returns how many open invoices were re-checked. */
+  applyEngineConfig: (config: EngineConfig) => number;
+  /** Restore the default Validation engine settings. Returns how many open invoices were re-checked. */
+  resetEngine: () => number;
   /** Restore the seed data (used by scripts; there is no button for it). */
   resetData: () => void;
 }
@@ -106,8 +109,62 @@ export const useStore = create<StoreState>()(
       /** A person moves an invoice to the Payables queue. */
       const clearBy = (role: 'analyst' | 'manager') => ({
         status: 'payables_queue' as const, clearedBy: role, clearedByName: role === 'analyst' ? analyst : manager,
-        clearedAt: appNow(), closedAt: appNow(), verdict: undefined,
+        clearedAt: appNow(), closedAt: appNow(), verdict: undefined, placedBy: 'person' as const,
       });
+
+      /** Engine context for an invoice with the current settings. */
+      const ctxFor = (inv: Invoice) => {
+        const s = get();
+        return contextFor({ invoices: s.invoices, suppliers: s.suppliers, purchaseOrders: s.purchaseOrders, contracts: s.contracts }, inv, s.engine);
+      };
+
+      /** Open (or reuse) the manager case for an invoice the agents escalate. */
+      const ensureAgentCase = (inv: Invoice, d: Decision) => {
+        const s = get();
+        const existing = s.cases.find((c) => c.invoiceId === inv.id);
+        if (existing) {
+          set({ cases: s.cases.map((c) => (c.id === existing.id ? { ...c, decision: undefined } : c)) });
+          return existing.id;
+        }
+        const supplier = s.suppliers.find((x) => x.id === inv.supplierId);
+        const next = Math.max(300, ...s.cases.map((c) => Number(c.id.slice(5))).filter((n) => n < 500)) + 1;
+        const findings = CHECK_STAGES.flatMap((st) => inv.checks[st].filter((c) => (c.result === 'fail' || c.result === 'review') && !c.highlightOnly).map((c) => ({ st, c })));
+        const kase: Case = {
+          id: `CASE-${next}`,
+          invoiceId: inv.id,
+          category: d.limit === 'manager' ? 'Manager approval' : d.stage ? stageLabel[d.stage] : 'Agent escalation',
+          headline: d.limit === 'manager' ? 'Above the manager approval limit' : d.check?.reason ?? 'Escalated by the agents.',
+          escalatedBy: deciderRole(d),
+          escalatedAt: appNow(),
+          priority: 'normal',
+          thread: [],
+          narrative: [
+            `${supplier?.name ?? 'Supplier'} invoice ${inv.invoiceNo}${inv.vessel ? ` for ${inv.vessel} (${inv.voyage || 'voyage missing'})` : ''} at ${inv.port}, ${inv.currency} ${inv.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}.`,
+            ...findings.map(({ st, c }) => `${stageLabel[st]}: ${c.reason}`),
+          ],
+          similarCases: [],
+          recommendation: { action: 'request_info', rationale: inv.suggestedAction.rationale },
+        };
+        set({ cases: [kase, ...s.cases] });
+        return kase.id;
+      };
+
+      /** Fields that put an invoice where the engine decided, with the hold or case it needs. */
+      const placementPatch = (inv: Invoice, target: Invoice['status'], d: Decision): Partial<Invoice> => {
+        const patch: Partial<Invoice> = { status: target, placedBy: 'agents' };
+        if (target === 'on_hold') {
+          patch.hold = {
+            reason: HOLD_REASON_BY_STAGE[d.stage ?? 'completeness'] as HoldReason,
+            comment: d.check ? `${d.check.label}: ${d.check.reason}` : 'Held by the agents.',
+            since: appNow(), by: deciderRole(d),
+          };
+        } else if (inv.status === 'on_hold') {
+          patch.hold = undefined;
+        }
+        if (target === 'payables_queue') Object.assign(patch, { clearedBy: 'agents', clearedByName: 'Agents', clearedAt: appNow() });
+        if (target === 'escalated') ensureAgentCase({ ...inv, ...patch } as Invoice, d);
+        return patch;
+      };
 
       const stageStarted = (id: string, stage: keyof typeof AGENT_ROLE) =>
         ev('agent', AGENT_ROLE[stage], `${stageLabel[stage]} started`, id);
@@ -132,21 +189,25 @@ export const useStore = create<StoreState>()(
             const current = get().invoices.find((i) => i.id === id);
             if (!current || current.status !== 'processing' || current.intakeStep !== idx) return; // reset or changed
             const last = idx === CHECK_STAGES.length - 1;
-            const allPass = CHECK_STAGES.every((st) => stageOutcome(current.checks[st]) === 'pass');
             const events = stageOutcome(current.checks[stage]) === 'not_run'
               ? []
               : [stageStarted(id, stage), stageFinished(current, stage)];
-            if (last && !allPass) {
-              events.push(ev('agent', INTAKE_AGENT, 'Drafted suggested action', id, { detail: current.suggestedAction.rationale }));
+            if (!last) {
+              patchInvoice(id, () => ({ intakeStep: idx + 1 }), events);
+              return;
             }
-            patchInvoice(id, () => ({
-              intakeStep: idx + 1,
-              ...(last
-                ? allPass
-                  ? { status: 'payables_queue', clearedBy: 'agents', clearedByName: 'Agents', clearedAt: appNow() }
-                  : { status: 'needs_action' }
-                : {}),
-            }), events);
+            // Route by the Validation engine: pass → Payables queue; otherwise the configured response.
+            const s = get();
+            const d = decide(current, current.checks, s.engine);
+            const target = intakePlacement(d);
+            const ctx = ctxFor(current);
+            const suggestion = ctx ? suggestFor(current, d, ctx.supplier) : current.suggestedAction;
+            if (d.kind !== 'pass') {
+              events.push(ev('agent', deciderRole(d), 'Drafted suggested action', id, {
+                detail: `${d.limit ? (d.limit === 'manager' ? 'Above the manager approval limit' : 'Above the touchless limit') : `Configured response: ${RESPONSE_LABEL[d.kind].toLowerCase()}`}. ${suggestion.rationale}`,
+              }));
+            }
+            patchInvoice(id, (inv) => ({ intakeStep: idx + 1, suggestedAction: suggestion, ...placementPatch(inv, target, d) }), events);
           }, STAGE_MS * (idx + 1));
         });
       };
@@ -170,40 +231,42 @@ export const useStore = create<StoreState>()(
       };
 
       /**
-       * Re-run the Completeness check on open invoices (Needs action, On hold, Escalated) of the given
-       * supplier types with the current rules. Status never changes, so a rule change can be reversed.
+       * Re-judge every open invoice (Needs action, On hold, Escalated) with the current Validation engine settings.
+       * Checks, suggested actions and notes update for all of them; only invoices placed by agents change queue.
+       * Nothing moves to the Payables queue here, so every settings change can be reversed.
        */
-      const recheckOpenInvoices = (types: SupplierType[]) => {
+      const reEvaluateOpen = () => {
         const s = get();
-        const typeOf = (supplierId: string) => s.suppliers.find((x) => x.id === supplierId)?.type;
-        const targets = new Set(s.invoices.filter((i) => isOpen(i.status) && types.includes(typeOf(i.supplierId)!)).map((i) => i.id));
+        const targets = s.invoices.filter((i) => isOpen(i.status) && !i.historical);
         const toRun: string[] = [];
-        const events: AuditEvent[] = [];
-        set((st) => ({
-          invoices: st.invoices.map((inv) => {
-            if (!targets.has(inv.id)) return inv;
-            const completeness = completenessChecks(inv, typeOf(inv.supplierId)!, st.checkRules);
-            const missing = missingFields(completeness).map((m) => m.label.toLowerCase());
-            const fails = completeness.some((c) => c.result === 'fail');
-            events.push(ev('agent', AGENT_ROLE.completeness, 'Completeness check re-run after a check rules change', inv.id, {
-              detail: fails ? `Missing: ${missing.join(', ') || 'a required field'}. Other checks paused.` : 'All required fields present.',
-            }));
-            const later: Omit<StageChecks, 'completeness'> = inv.deferredChecks
-              ?? { contract: inv.checks.contract, threeWay: inv.checks.threeWay, pattern: inv.checks.pattern };
-            if (fails) {
-              return {
-                ...inv,
-                checks: { completeness, contract: notRunStage(later.contract), threeWay: notRunStage(later.threeWay), pattern: notRunStage(later.pattern) },
-                deferredChecks: later,
-              };
-            }
-            if (inv.deferredChecks) toRun.push(inv.id);
-            return { ...inv, checks: { ...inv.checks, completeness } };
-          }),
-          auditEvents: [...events.reverse(), ...st.auditEvents],
-        }));
+        for (const inv of targets) {
+          const ctx = ctxFor(inv);
+          if (!ctx) continue;
+          const { checks, deferred } = evaluateChecks(inv, ctx);
+          const d = decide(inv, checks, s.engine);
+          const suggestion = suggestFor(inv, d, ctx.supplier);
+          let nextChecks = checks;
+          let nextDeferred = deferred;
+          if (inv.deferredChecks && !deferred) {
+            // Completeness no longer blocks: show the other stages being run one by one.
+            nextDeferred = { contract: checks.contract, threeWay: checks.threeWay, pattern: checks.pattern };
+            nextChecks = { ...checks, contract: notRunStage(checks.contract), threeWay: notRunStage(checks.threeWay), pattern: notRunStage(checks.pattern) };
+            toRun.push(inv.id);
+          }
+          const events = [ev('agent', AGENT_ROLE.completeness, 'Re-checked after a Validation engine change', inv.id, {
+            detail: d.kind === 'pass' ? 'No blocking findings.' : `${d.check ? d.check.label : 'Approval limit'}: configured response is ${RESPONSE_LABEL[d.kind].toLowerCase()}.`,
+          })];
+          const target = targetPlacement(inv, d);
+          const updated = { ...inv, checks: nextChecks };
+          patchInvoice(inv.id, () => ({
+            checks: nextChecks, deferredChecks: nextDeferred, suggestedAction: suggestion,
+            ...(target && target !== inv.status ? placementPatch(updated, target, d) : {}),
+          }), target && target !== inv.status
+            ? [...events, ev('agent', deciderRole(d), `Validation engine change: ${d.check?.label ?? 'approval limit'} → ${d.kind === 'pass' ? 'no blocking findings' : RESPONSE_LABEL[d.kind].toLowerCase()}`, inv.id)]
+            : events);
+        }
         toRun.forEach((id) => runDeferred(id));
-        return targets.size;
+        return targets.length;
       };
 
       /** Append a message to a case thread. */
@@ -214,12 +277,15 @@ export const useStore = create<StoreState>()(
       return {
         ...getSeed(),
 
-        approveToPayables: (id, text) =>
+        approveToPayables: (id, text) => {
+          const inv = get().invoices.find((i) => i.id === id);
+          if (!inv || inv.amount > get().engine.thresholds.managerApprovalAbove) return; // needs a manager
           patchInvoice(id, (i) => ({ ...clearBy('analyst'), comments: withComment(i, analyst, clean(text)) }),
-            [ev('human', analyst, 'Approved to Payables queue', id, { comment: clean(text) })]),
+            [ev('human', analyst, 'Approved to Payables queue', id, { comment: clean(text) })]);
+        },
 
         sendBackToSupplier: (id, note) =>
-          patchInvoice(id, (i) => ({ status: 'sent_back', closedAt: appNow(), verdict: undefined, comments: withComment(i, analyst, clean(note)) }),
+          patchInvoice(id, (i) => ({ status: 'sent_back', placedBy: 'person', closedAt: appNow(), verdict: undefined, comments: withComment(i, analyst, clean(note)) }),
             [ev('human', analyst, 'Sent back to the supplier', id, { comment: clean(note) })]),
 
         overrideAndContinue: (id, text, corrections = {}) => {
@@ -237,7 +303,9 @@ export const useStore = create<StoreState>()(
             .join(', ');
 
           // Recompute completeness: entered fields pass, anything still blank is overridden.
-          const completeness = completenessChecks(patched, supplier.type, s.checkRules).map((c) => {
+          patched.completenessOverride = text.trim();
+          patched.placedBy = 'person';
+          const completeness = completenessChecks(patched, supplier.type, s.engine.mandatory).map((c) => {
             const field = entered.find(([k]) => `c-${k}` === c.id);
             if (field) return { ...c, reason: `Entered by ${analyst}: ${field[1].trim()}. Comment: ${text.trim()}` };
             if (c.result === 'fail') return { ...c, result: 'review' as const, reason: `Overridden by ${analyst}: ${text.trim()}` };
@@ -266,12 +334,12 @@ export const useStore = create<StoreState>()(
         putOnHold: (id, reason, text, followUp) => {
           if (!text.trim()) return;
           const hold = { reason, comment: text.trim(), since: appNow(), followUp: followUp || undefined, by: analyst };
-          patchInvoice(id, (i) => ({ status: 'on_hold', hold, comments: withComment(i, analyst, text.trim()) }),
+          patchInvoice(id, (i) => ({ status: 'on_hold', placedBy: 'person', hold, comments: withComment(i, analyst, text.trim()) }),
             [ev('human', analyst, 'Put on hold', id, { detail: `Reason: ${reason}${followUp ? ` · follow up by ${followUp}` : ''}`, comment: text.trim() })]);
         },
 
         releaseHold: (id, text) =>
-          patchInvoice(id, (i) => ({ status: 'needs_action', hold: undefined, comments: withComment(i, analyst, clean(text)) }),
+          patchInvoice(id, (i) => ({ status: 'needs_action', placedBy: 'person', hold: undefined, comments: withComment(i, analyst, clean(text)) }),
             [ev('human', analyst, 'Released hold', id, { comment: clean(text) })]),
 
         escalate: (id, text, priority = 'normal') => {
@@ -319,7 +387,7 @@ export const useStore = create<StoreState>()(
             cases = [newCase, ...s.cases];
           }
           set({ cases });
-          patchInvoice(id, (i) => ({ status: 'escalated', verdict: undefined, comments: withComment(i, analyst, text.trim()) }),
+          patchInvoice(id, (i) => ({ status: 'escalated', placedBy: 'person', verdict: undefined, comments: withComment(i, analyst, text.trim()) }),
             [ev('human', analyst, `Escalated to the manager (${caseId})`, id, { detail: `Priority: ${priority}`, comment: text.trim() })]);
         },
 
@@ -353,8 +421,8 @@ export const useStore = create<StoreState>()(
           patchInvoice(c.invoiceId, (i) => {
             const comments = withComment(i, manager, text);
             if (outcome === 'approve') return { ...clearBy('manager'), comments };
-            if (outcome === 'reject') return { status: 'rejected', closedAt: appNow(), verdict: undefined, comments };
-            return { status: 'needs_action', verdict: undefined, comments };
+            if (outcome === 'reject') return { status: 'rejected', placedBy: 'person', closedAt: appNow(), verdict: undefined, comments };
+            return { status: 'needs_action', placedBy: 'person', verdict: undefined, comments };
           }, [ev('human', manager, `${label} (${caseId})`, c.invoiceId, { comment: text })]);
         },
 
@@ -387,13 +455,18 @@ export const useStore = create<StoreState>()(
             lines: [{ description: 'As per attached invoice', qty: 1, unit: 'lot', unitPrice: form.amount, amount: form.amount }],
             imagePath: `/samples/invoices/${form.invoiceNo}.png`,
             checks: {
-              completeness: completenessChecks(header, supplier?.type ?? 'terminal', s.checkRules),
-              ...buildLaterChecks({ 'm-grn': ['review', 'Manual upload: no GRN / service confirmation linked yet.'] }),
+              completeness: completenessChecks(header, supplier?.type ?? 'terminal', s.engine.mandatory),
+              ...buildLaterChecks(),
             },
+            findings: { 'm-qty': { result: 'review', reason: 'Manual upload: no GRN / service confirmation linked yet, so billed quantity cannot be confirmed.' } },
+            placedBy: 'agents',
             suggestedAction: { action: 'override', rationale: `Manual upload reason: "${form.reason}". Check the proof, then continue.` },
             manualUpload: { reason: form.reason, proofFileName: form.proofFileName, fileName: form.fileName },
             comments: [],
           };
+          const ctx = ctxFor(inv);
+          if (ctx) Object.assign(inv, (({ checks, deferred }) => ({ checks, deferredChecks: deferred }))(evaluateChecks(inv, ctx)));
+          inv.baseSuggestion = inv.suggestedAction;
           set((st) => ({
             invoices: [inv, ...st.invoices],
             invoiceConnectors: st.invoiceConnectors.map((c) => (c.id === 'manual' ? { ...c, received: c.received + 1, lastSync: now } : c)),
@@ -410,8 +483,10 @@ export const useStore = create<StoreState>()(
           const next = queue[cursor];
           if (!next) return null;
           const now = appNow();
-          const { invoice, grn } = buildInvoice({ ...next, recv: now, status: 'processing' }, { suppliers: s.suppliers, purchaseOrders: s.purchaseOrders, rules: s.checkRules }, 900 + s.invoices.length);
-          const inv: Invoice = { ...invoice, intakeStep: 0, statusSince: now, clearedBy: undefined, clearedByName: undefined, clearedAt: undefined };
+          const { invoice, grn } = buildInvoice({ ...next, recv: now, status: 'processing' }, { suppliers: s.suppliers, purchaseOrders: s.purchaseOrders, rules: s.engine.mandatory }, 900 + s.invoices.length);
+          const inv: Invoice = { ...invoice, intakeStep: 0, statusSince: now, clearedBy: undefined, clearedByName: undefined, clearedAt: undefined, placedBy: 'agents' };
+          const ctx = ctxFor(inv);
+          if (ctx) { const r = evaluateChecks(inv, ctx); inv.checks = r.checks; inv.deferredChecks = r.deferred; }
           set((st) => ({
             invoices: [inv, ...st.invoices],
             goodsReceipts: grn ? [grn, ...st.goodsReceipts] : st.goodsReceipts,
@@ -423,25 +498,21 @@ export const useStore = create<StoreState>()(
           return inv.id;
         },
 
-        setCheckRule: (type, field, required) => {
-          set((st) => ({
-            checkRules: { ...st.checkRules, [type]: { ...st.checkRules[type], [field]: required } },
-            rulesChangedBy: USERS.admin.name,
-            rulesChangedAt: appNow(),
-          }));
-          return recheckOpenInvoices([type]);
+        applyEngineConfig: (config) => {
+          set({ engine: structuredClone(config), engineChangedBy: USERS.admin.name, engineChangedAt: appNow() });
+          return reEvaluateOpen();
         },
 
-        resetCheckRules: () => {
-          set({ checkRules: structuredClone(DEFAULT_RULES), rulesChangedBy: USERS.admin.name, rulesChangedAt: appNow() });
-          return recheckOpenInvoices(RULE_COLUMNS.map((c) => c.type));
+        resetEngine: () => {
+          set({ engine: structuredClone(DEFAULT_ENGINE), engineChangedBy: USERS.admin.name, engineChangedAt: appNow() });
+          return reEvaluateOpen();
         },
 
         resetData: () => set({ ...getSeed() }),
       };
     },
     {
-      name: 'ipw-state-v5',
+      name: 'ipw-state-v6',
       storage: createJSONStorage(() => localStorage),
     },
   ),

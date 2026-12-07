@@ -35,19 +35,4 @@ export const backgroundCases: Case[] = [
     ],
     recommendation: { action: 'approve', rationale: 'Delivery is confirmed and rates are correct. Approve and raise a PO top-up of at least USD 32k.' },
   },
-  {
-    id: 'CASE-303', invoiceId: 'inv-ysd-26-2210', category: 'Possible duplicate',
-    headline: 'Same amount, PO and voyage as an invoice paid on 18 Nov',
-    escalatedBy: 'Pattern agent', escalatedAt: '2026-12-01T03:00:00', priority: 'normal', thread: [],
-    narrative: [
-      'Yellow Sea Container Depot sent YSD-26-2210 for voyage OL207E: 240 lifts and 60 washes, USD 7,800.',
-      'YSD-26-2201 for the same voyage, quantities and amount was paid on 18 Nov.',
-      'Only the invoice number differs. The depot gate log shows one set of moves.',
-    ],
-    similarCases: [
-      { id: 'SC-5', scope: 'same', supplierName: 'Yellow Sea Container Depot', invoiceNo: 'YSD-26-1022', summary: 'Re-sent invoice with new number after system migration.', resolution: 'Rejected as duplicate.', resolvedOn: '2026-04-09' },
-      { id: 'SC-6', scope: 'other', supplierName: 'Coastline Haulage Ltd', invoiceNo: 'CHL-26-0190', summary: 'Same trips billed twice via email and EDI.', resolution: 'Rejected; one copy paid.', resolvedOn: '2026-05-17' },
-    ],
-    recommendation: { action: 'reject', rationale: 'Matches a paid invoice line for line. Reject as duplicate and notify the depot.' },
-  },
 ];

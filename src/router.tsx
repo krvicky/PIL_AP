@@ -3,7 +3,7 @@ import { AppShell } from './layout/AppShell';
 import { Contracts } from './pages/admin/Contracts';
 import { ContractDetail } from './pages/admin/ContractDetail';
 import { PoGrn } from './pages/admin/PoGrn';
-import { Rules } from './pages/admin/Rules';
+import { ValidationEngine } from './pages/admin/ValidationEngine';
 import { Sources } from './pages/admin/Sources';
 import { InvoiceDetail } from './pages/analyst/InvoiceDetail';
 import { Queue } from './pages/analyst/Queue';
@@ -24,9 +24,13 @@ export const router = createBrowserRouter([
       { path: '/admin/contracts', element: <Contracts /> },
       { path: '/admin/contracts/:id', element: <ContractDetail /> },
       { path: '/admin/po-grn', element: <PoGrn /> },
-      { path: '/admin/rules', element: <Rules /> },
-      { path: '/analyst', element: <Navigate to="/analyst/queue?tab=needs_action" replace /> },
-      { path: '/analyst/queue', element: <Queue /> },
+      { path: '/admin/validation-engine', element: <ValidationEngine /> },
+      { path: '/admin/rules', element: <Navigate to="/admin/validation-engine" replace /> },
+      { path: '/analyst', element: <Navigate to="/analyst/queue" replace /> },
+      { path: '/analyst/queue', element: <Queue key="needs_action" status="needs_action" /> },
+      { path: '/analyst/on-hold', element: <Queue key="on_hold" status="on_hold" /> },
+      { path: '/analyst/payables', element: <Queue key="payables_queue" status="payables_queue" /> },
+      { path: '/analyst/escalated', element: <Queue key="escalated" status="escalated" /> },
       { path: '/analyst/invoice/:id', element: <InvoiceDetail /> },
       { path: '/manager', element: <Navigate to="/manager/exceptions" replace /> },
       { path: '/manager/exceptions', element: <Exceptions /> },

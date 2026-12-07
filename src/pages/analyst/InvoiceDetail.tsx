@@ -1,6 +1,6 @@
 import { ArrowLeft } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { AgentBanner } from '../../components/agent/Agent';
 import { AuditTrail } from '../../components/audit/AuditTrail';
 import { CheckStageSection } from '../../components/invoice/CheckStageSection';
@@ -33,7 +33,7 @@ function InvoiceDetailView({ invoice }: { invoice: Invoice }) {
   const po = purchaseOrders.find((p) => p.id === invoice.poId);
   const grns = goodsReceipts.filter((g) => invoice.grnIds.includes(g.id));
   const contract = contracts.find((c) => c.id === (po?.contractId ?? invoice.contractId));
-  const { open, runNow, modal } = useInvoiceActions(invoice);
+  const { open, runNow, modal, approveOrEscalate, overLimit, managerLimit } = useInvoiceActions(invoice);
   const verdict = agentVerdict(invoice);
 
   return (
@@ -78,7 +78,7 @@ function InvoiceDetailView({ invoice }: { invoice: Invoice }) {
           <div className={tab === 'checks' ? 'mt-3 flex-1 space-y-3 overflow-y-auto pr-1' : 'hidden'}>
             <SuggestedActionCard invoice={invoice} onConfirm={runNow} onEdit={open} />
             {CHECK_STAGES.map((st) => (
-              <CheckStageSection key={st} stage={st} checks={invoice.checks[st]}>
+              <CheckStageSection key={st} stage={st} checks={invoice.checks[st]} amount={invoice.amount}>
                 {st === 'threeWay' && (
                   <>
                     <ThreeWayMatch invoice={invoice} po={po} grns={grns} contract={contract} />
@@ -88,7 +88,7 @@ function InvoiceDetailView({ invoice }: { invoice: Invoice }) {
               </CheckStageSection>
             ))}
           </div>
-          <ActionBar invoice={invoice} onAction={(a) => open(a)} />
+          <ActionBar invoice={invoice} onAction={(a) => open(a)} onApprove={approveOrEscalate} overLimit={overLimit} managerLimit={managerLimit} />
         </div>
       </div>
       {modal}
@@ -96,10 +96,12 @@ function InvoiceDetailView({ invoice }: { invoice: Invoice }) {
   );
 }
 
+/** Back to the page the invoice was opened from (Invoice queue by default). */
 function BackLink() {
+  const state = useLocation().state as { from?: string; label?: string } | null;
   return (
-    <Link to="/analyst/queue" className="mb-2 inline-flex items-center gap-1 text-sm text-ta-charcoal hover:text-ta-orange">
-      <ArrowLeft size={14} /> Invoice queue
+    <Link to={state?.from ?? '/analyst/queue'} className="mb-2 inline-flex items-center gap-1 text-sm text-ta-charcoal hover:text-ta-orange">
+      <ArrowLeft size={14} /> {state?.label ?? 'Invoice queue'}
     </Link>
   );
 }

@@ -12,6 +12,8 @@ export interface Supplier {
   taxId: string;
   /** Remittance account on the supplier master (masked). */
   bankAccount: string;
+  /** Last 12 months of invoicing, used by pattern watch. */
+  history12m: { count: number; avgAmount: number };
   emailDomain: string;
   phone: string;
   address: string;
@@ -136,6 +138,29 @@ export interface CheckResult {
   result: CheckOutcome;
   reason: string;
   evidence?: DocRef[];
+  /** Warning that never stops the invoice (amber flag), e.g. PO nearly used up, contract about to expire. */
+  highlightOnly?: boolean;
+}
+
+/** Numbers behind a finding, so validation-engine thresholds can re-judge it. */
+export interface FindingMetric {
+  /** Variance as a % of the expected value (rate, amount or quantity). */
+  pct?: number;
+  /** Largest variance amount on a line, USD. */
+  amount?: number;
+  /** Expected value of that line, USD. */
+  base?: number;
+  /** Multiple of the supplier's 12-month average. */
+  multiple?: number;
+  /** Days outside the supplier's usual billing cycle. */
+  days?: number;
+}
+/** A raw finding from the agents, before the validation engine applies its settings. */
+export interface RawFinding {
+  result: CheckOutcome;
+  reason: string;
+  evidence?: DocRef[];
+  metric?: FindingMetric;
 }
 export type StageChecks = Record<CheckStage, CheckResult[]>;
 
@@ -147,9 +172,9 @@ export interface InvoiceLine {
   amount: number;
 }
 
-export type SuggestedActionType = 'approve' | 'send_back' | 'override' | 'escalate';
+export type SuggestedActionType = 'approve' | 'send_back' | 'override' | 'escalate' | 'ask_info';
 export interface DraftMessage {
-  kind: 'email' | 'credit_note' | 'quantity_dispute';
+  kind: 'email' | 'credit_note' | 'quantity_dispute' | 'internal_request';
   to: string;
   subject: string;
   body: string[];
@@ -193,6 +218,14 @@ export interface Invoice {
   lines: InvoiceLine[];
   imagePath: string;
   checks: StageChecks;
+  /** Raw agent findings by check id; the validation engine turns these into `checks`. */
+  findings?: Record<string, RawFinding>;
+  /** Suggested action as originally drafted; the engine picks from it or drafts a new one. */
+  baseSuggestion?: SuggestedAction;
+  /** Analyst override comment on a completeness failure (fails show as overridden). */
+  completenessOverride?: string;
+  /** Who put the invoice where it is now. The engine only moves invoices placed by agents. */
+  placedBy?: 'agents' | 'person';
   /** Results for stages 2–4, held back while the completeness check fails. */
   deferredChecks?: Omit<StageChecks, 'completeness'>;
   suggestedAction: SuggestedAction;

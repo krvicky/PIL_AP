@@ -107,7 +107,7 @@ export function buildHistorySpecs(suppliers: Supplier[], contracts: Contract[], 
         src: orig.src === 'EDI' ? 'Email' : 'EDI', status: 'rejected',
         clearedBy: undefined, clearedByName: undefined, clearedAt: undefined,
         closedAt: addMinutes(recv, 26 * 60),
-        checks: { 'p-dup': ['fail', `Same amount, PO and voyage as ${orig.no}, already in the Payables queue.`] },
+        checks: { 'c-dupno': ['fail', `Same amount, PO and voyage as ${orig.no}, already in the Payables queue.`] },
         comment: { by: PEOPLE.analyst, text: `Rejected as duplicate of ${orig.no}.`, at: addMinutes(recv, 26 * 60) },
       });
     }

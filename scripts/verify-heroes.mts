@@ -4,6 +4,7 @@ import { useStore, STAGE_MS } from '../src/store/useStore';
 import { discountWatch, monthStats, poForecast } from '../src/store/insights';
 import { agentVerdict } from '../src/data/verdicts';
 import { invoiceTrail, trailCsv, trailSummary } from '../src/store/trail';
+import { DEFAULT_ENGINE, responseFor, simulatePlacement } from '../src/data/engine';
 const s = () => useStore.getState();
 let fails = 0;
 const eq = (label: string, got: unknown, want: unknown) => {
@@ -28,7 +29,7 @@ eq('H2 failing field', inv('KMA-11-2290').checks.completeness.filter((c) => c.re
 eq('H3 total', inv('GIH-26-7715').amount, 37200);
 eq('H3 invoice date', inv('GIH-26-7715').invoiceDate, '2026-11-24');
 eq('H3 outcomes', outcomes('GIH-26-7715'), ['pass', 'review', 'pass', 'pass']);
-eq('H3 evidence', inv('GIH-26-7715').checks.contract.find((c) => c.id === 'k-rates')!.evidence, [{ kind: 'approval_email', id: 'TRA-GIH-01', label: 'Approval email' }]);
+eq('H3 evidence', inv('GIH-26-7715').checks.contract.find((c) => c.id === 'k-approvals')!.evidence, [{ kind: 'approval_email', id: 'TRA-GIH-01', label: 'Approval email' }]);
 eq('H3 expected/variance', [120 * 285, 37200 - 120 * 285], [34200, 3000]);
 
 eq('H4 total', inv('BBF-2026-1184').amount, 58500);
@@ -69,25 +70,29 @@ eq('Escalated pinned', top('escalated').slice(0, 2), ['EAC-MR-3391', 'SOA-QD-091
 eq('Payables pinned', top('payables_queue')[0], 'STS-2611-0482');
 eq('Current (non-history) invoices', s().invoices.filter((i) => !i.historical).length, 32);
 
-// ---------- Check rules drive the Completeness check
+// ---------- Validation engine drives the checks (mandatory-field matrix example)
+const withField = (type: string, field: string, on: boolean) => {
+  const cfg = structuredClone(s().engine);
+  (cfg.mandatory as any)[type][field] = on;
+  return s().applyEngineConfig(cfg);
+};
 const heroNos = ['STS-2611-0482', 'KMA-11-2290', 'GIH-26-7715', 'BBF-2026-1184', 'EAC-MR-3391', 'SOA-QD-0917', 'LCM-BK-5528'];
 eq('Heroes complete by default except H2', heroNos.map((n) => outcomes(n)[0]), ['pass', 'fail', 'pass', 'pass', 'pass', 'pass', 'pass']);
 eq('H2 hero verdict by default', agentVerdict(inv('KMA-11-2290')).short, 'Voyage number missing');
-const openPortAgency = s().invoices.filter((i) => (i.status === 'needs_action' || i.status === 'escalated')
-  && s().suppliers.find((x) => x.id === i.supplierId)?.type === 'port-agent').length;
-const n1 = s().setCheckRule('port-agent', 'voyage', false);
-eq('Untick voyage: N = open port-agency invoices', n1, openPortAgency);
+const openAll = s().invoices.filter((i) => ['needs_action', 'on_hold', 'escalated'].includes(i.status) && !i.historical).length;
+const n1 = withField('port-agent', 'voyage', false);
+eq('Untick voyage: N = open invoices re-checked', n1, openAll);
 eq('Untick voyage: H2 completeness passes, status unchanged', [outcomes('KMA-11-2290')[0], inv('KMA-11-2290').status], ['pass', 'needs_action']);
 await new Promise((r) => setTimeout(r, STAGE_MS * 3 + 200));
 eq('Untick voyage: remaining checks ran and passed', outcomes('KMA-11-2290'), ['pass', 'pass', 'pass', 'pass']);
 eq('Untick voyage: verdict derived', agentVerdict(inv('KMA-11-2290')).short, 'All checks passed');
-s().setCheckRule('port-agent', 'voyage', true);
+withField('port-agent', 'voyage', true);
 eq('Re-tick voyage: H2 fails again, stages paused', outcomes('KMA-11-2290'), ['fail', 'not_run', 'not_run', 'not_run']);
 eq('Re-tick voyage: hero verdict back', agentVerdict(inv('KMA-11-2290')).short, 'Voyage number missing');
-eq('Rules changed by admin', s().rulesChangedBy, 'Sam Lee');
-s().setCheckRule('terminal', 'bankDetails', false);
-s().resetCheckRules();
-eq('Reset restores defaults', [s().checkRules.terminal.bankDetails, s().checkRules.depot.voyage, s().checkRules['port-agent'].voyage], [true, false, true]);
+eq('Engine changed by admin', s().engineChangedBy, 'Sam Lee');
+withField('terminal', 'bankDetails', false);
+s().resetEngine();
+eq('Reset restores defaults', [s().engine.mandatory.terminal.bankDetails, s().engine.mandatory.depot.voyage, s().engine.mandatory['port-agent'].voyage], [true, false, true]);
 
 // H2: enter voyage 0098E and override; stages 2-4 run and pass.
 s().overrideAndContinue('inv-kma-11-2290', '', { voyage: '0098E' });
@@ -151,7 +156,7 @@ eq('CSV: header + one row per event', [csv[0].startsWith('"Timestamp"'), csv.len
 
 // ---------- On hold
 const held = all.filter((i) => i.status === 'on_hold');
-eq('Two seeded holds', held.map((i) => i.invoiceNo).sort(), ['LGT-26-5520', 'MFL-26-1187']);
+eq('Seeded holds (two by Priya, duplicate by agent)', held.map((i) => `${i.invoiceNo}:${i.placedBy}`).sort(), ['LGT-26-5520:person', 'MFL-26-1187:person', 'YSD-26-2210:agents']);
 eq('MFL hold comment + follow-up past due', [inv('MFL-26-1187').hold!.comment, inv('MFL-26-1187').hold!.followUp! < '2026-12-10'],
   ['Reached out to supplier on 3 Dec, awaiting revised invoice', true]);
 eq('Hero needs-action order unchanged', all.filter((i) => i.status === 'needs_action').sort(heroFirst).slice(0, 4).map((i) => i.invoiceNo),
@@ -186,6 +191,66 @@ s().addComment(heldId, 'Called the bunker desk.');
 eq('Comment recorded on trail', invoiceTrail(s().auditEvents, heldId).at(-1)!.comment, 'Called the bunker desk.');
 const sum = trailSummary(inv('LCM-BK-5528'), invoiceTrail(s().auditEvents, heldId), '2026-12-10T12:00:00.000Z');
 eq('Summary: agent time > 0, people time > 0, human touches', [sum.agentMs > 0, sum.peopleMs > 0, sum.humanTouches >= 6], [true, true, true]);
+
+// ---------- Validation engine (fresh seed)
+s().resetData();
+const cfg = () => structuredClone(s().engine);
+const statusOf = (no: string) => inv(no).status;
+eq('Defaults: hero placements', heroNos.map(statusOf),
+  ['payables_queue', 'needs_action', 'needs_action', 'needs_action', 'escalated', 'escalated', 'needs_action']);
+eq('Defaults: hero suggested actions', heroNos.map((n) => inv(n).suggestedAction.action),
+  ['approve', 'send_back', 'approve', 'send_back', 'escalate', 'escalate', 'send_back']);
+eq('Defaults: H7 configured response', responseFor(inv('LCM-BK-5528').checks.threeWay.find((c) => c.id === 'm-qty')!, 765000, s().engine), 'draft_email');
+
+// Impact preview equals what Save applies
+const holdQty = cfg(); holdQty.checks['m-qty'].onFail = 'hold';
+const predicted = simulatePlacement(s(), holdQty).sort();
+const before = Object.fromEntries(s().invoices.map((i) => [i.id, i.status]));
+const nSaved = s().applyEngineConfig(holdQty);
+const actuallyMoved = s().invoices.filter((i) => before[i.id] !== i.status).map((i) => i.id).sort();
+eq('Impact preview matches Save', predicted, actuallyMoved);
+eq('Save returns open invoices re-checked', nSaved > 0, true);
+eq('Qty response = hold: H7 on agent hold', [statusOf('LCM-BK-5528'), inv('LCM-BK-5528').placedBy, inv('LCM-BK-5528').hold?.by], ['on_hold', 'agents', 'Matching agent']);
+const escHigh = cfg(); escHigh.checks['m-qty'] = { enabled: true, onFail: 'escalate', escalateAbove: 1_000_000 };
+s().applyEngineConfig(escHigh);
+eq('Escalate only above 1,000,000: H7 back in Needs action', statusOf('LCM-BK-5528'), 'needs_action');
+const bunkerTol = cfg(); bunkerTol.thresholds['qtyTol.bunker'] = 3;
+s().applyEngineConfig(bunkerTol);
+eq('Bunker qty tolerance 3%: H7 quantity passes', inv('LCM-BK-5528').checks.threeWay.find((c) => c.id === 'm-qty')!.result, 'pass');
+s().resetEngine();
+eq('Default bunker tolerance 0.5%: H7 fails again', inv('LCM-BK-5528').checks.threeWay.find((c) => c.id === 'm-qty')!.result, 'fail');
+
+// Turning a stage off
+const noPattern = cfg(); noPattern.stages.pattern = false;
+s().applyEngineConfig(noPattern);
+eq('Pattern off: H6 pattern stage na, leaves Escalated', [outcomes('SOA-QD-0917')[3], statusOf('SOA-QD-0917')], ['na', 'needs_action']);
+eq('Pattern off: people-placed MFL stays on hold', statusOf('MFL-26-1187'), 'on_hold');
+s().resetEngine();
+eq('Reset: H6 back to Escalated', [outcomes('SOA-QD-0917')[3], statusOf('SOA-QD-0917')], ['fail', 'escalated']);
+eq('Reset restores the default config', JSON.stringify(s().engine) === JSON.stringify(DEFAULT_ENGINE), true);
+
+// Rate tolerance: lower of % and absolute applies
+const gcs = s().syncSource('email')!;
+await new Promise((r) => setTimeout(r, STAGE_MS * 4 + 300));
+const gcsRate = () => s().invoices.find((i) => i.id === gcs)!.checks.contract.find((c) => c.id === 'k-rates')!.result;
+eq('GCS-26-0921 fails at 0 tolerance', [gcsRate(), s().invoices.find((i) => i.id === gcs)!.status], ['fail', 'needs_action']);
+const tol = cfg(); tol.thresholds.rateTolPct = 6; tol.thresholds.rateTolAbs = 100;
+s().applyEngineConfig(tol);
+eq('6% and USD 100: 75 over passes (allowed 87)', gcsRate(), 'pass');
+tol.thresholds.rateTolAbs = 50;
+s().applyEngineConfig(tol);
+eq('6% and USD 50: lower limit applies, fails', gcsRate(), 'fail');
+s().resetEngine();
+
+// Approval limits
+const lowTouchless = cfg(); lowTouchless.thresholds.touchlessLimit = 40_000;
+s().applyEngineConfig(lowTouchless);
+const lgt = s().syncSource('edi')!;
+await new Promise((r) => setTimeout(r, STAGE_MS * 4 + 300));
+eq('Touchless limit 40,000: clean 49,610 invoice stops in Invoice queue', s().invoices.find((i) => i.id === lgt)!.status, 'needs_action');
+s().resetEngine();
+s().approveToPayables(inv('LCM-BK-5528').id);
+eq('Manager approval limit: analyst cannot approve H7 (765,000)', statusOf('LCM-BK-5528'), 'needs_action');
 
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
 process.exit(fails ? 1 : 0);

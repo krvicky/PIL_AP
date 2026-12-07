@@ -85,5 +85,6 @@ export function fmtDuration(ms: number) {
   if (m > 0) return `${m}m`;
   return `${Math.round(ms / 1000)}s`;
 }
-/** Ageing dot: amber over 3 days, red over 7. */
-export const ageDot = (ms: number) => (ms > 7 * 24 * HOUR ? 'bg-ta-orange-deep' : ms > 3 * 24 * HOUR ? 'bg-ta-yellow' : null);
+/** Ageing dot: amber and red after the days set in the Validation engine (defaults 3 and 7). */
+export const ageDot = (ms: number, amberDays = 3, redDays = 7) =>
+  (ms > redDays * 24 * HOUR ? 'bg-ta-orange-deep' : ms > amberDays * 24 * HOUR ? 'bg-ta-yellow' : null);

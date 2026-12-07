@@ -12,13 +12,13 @@ const SIGN_OFF = ['Kind regards,', `Accounts Payable, ${BUYER.name}`];
 // ---------------------------------------------------------------- Suppliers
 
 export const heroSuppliers: Supplier[] = [
-  { id: 'SUP-H1', name: SUPPLIER_NAMES['SUP-H1'], type: 'terminal', country: 'Singapore', port: 'Singapore', taxId: 'SG-GST-200811234D', bankAccount: 'DBS ••••9481', emailDomain: 'straitsterminal.example', phone: '+65 6200 1001', address: '7 Keppel Terminal Avenue, Singapore' },
-  { id: 'SUP-H2', name: SUPPLIER_NAMES['SUP-H2'], type: 'port-agent', country: 'Malaysia', port: 'Port Klang', taxId: 'MY-SST-B16-1711-32004410', bankAccount: 'Maybank ••••9482', emailDomain: 'klangmaritime.example', phone: '+60 3 3200 1002', address: 'Jalan Pelabuhan Utara, Port Klang, Selangor' },
-  { id: 'SUP-H3', name: SUPPLIER_NAMES['SUP-H3'], type: 'haulier', country: 'UAE', port: 'Jebel Ali', taxId: 'AE-TRN-100398765400003', bankAccount: 'Emirates NBD ••••9483', emailDomain: 'gulfinlandhaulage.example', phone: '+971 4 880 1003', address: 'Jebel Ali Industrial Area 1, Dubai' },
-  { id: 'SUP-H4', name: SUPPLIER_NAMES['SUP-H4'], type: 'feeder', country: 'Bangladesh', port: 'Singapore', taxId: 'BD-BIN-000123456-0101', bankAccount: 'Sonali Bank ••••9484', emailDomain: 'bobfeeders.example', phone: '+880 31 250 1004', address: 'Agrabad Commercial Area, Chittagong' },
-  { id: 'SUP-H5', name: SUPPLIER_NAMES['SUP-H5'], type: 'depot', country: 'Kenya', port: 'Mombasa', taxId: 'KE-PIN-P052345678S', bankAccount: 'KCB ••••9485', emailDomain: 'eacdepot.example', phone: '+254 41 220 1005', address: 'Port Reitz Road, Mombasa' },
-  { id: 'SUP-H6', name: SUPPLIER_NAMES['SUP-H6'], type: 'port-agent', country: 'China', port: 'Qingdao', taxId: 'CN-USCC-91370211MA3D5678Y', bankAccount: 'Bank of China ••••9486', emailDomain: 'shandongoceanagency.example', phone: '+86 532 8000 6006', address: 'Xinjiang Road, Shibei District, Qingdao' },
-  { id: 'SUP-H7', name: SUPPLIER_NAMES['SUP-H7'], type: 'bunker', country: 'Singapore', port: 'Singapore', taxId: 'SG-GST-201502345H', bankAccount: 'DBS ••••9487', emailDomain: 'lioncitymarinefuels.example', phone: '+65 6200 1007', address: '12 Pulau Bukom Road, Singapore' },
+  { id: 'SUP-H1', name: SUPPLIER_NAMES['SUP-H1'], type: 'terminal', country: 'Singapore', port: 'Singapore', taxId: 'SG-GST-200811234D', bankAccount: 'DBS ••••9481', history12m: { count: 64, avgAmount: 98000 }, emailDomain: 'straitsterminal.example', phone: '+65 6200 1001', address: '7 Keppel Terminal Avenue, Singapore' },
+  { id: 'SUP-H2', name: SUPPLIER_NAMES['SUP-H2'], type: 'port-agent', country: 'Malaysia', port: 'Port Klang', taxId: 'MY-SST-B16-1711-32004410', bankAccount: 'Maybank ••••9482', history12m: { count: 22, avgAmount: 7800 }, emailDomain: 'klangmaritime.example', phone: '+60 3 3200 1002', address: 'Jalan Pelabuhan Utara, Port Klang, Selangor' },
+  { id: 'SUP-H3', name: SUPPLIER_NAMES['SUP-H3'], type: 'haulier', country: 'UAE', port: 'Jebel Ali', taxId: 'AE-TRN-100398765400003', bankAccount: 'Emirates NBD ••••9483', history12m: { count: 41, avgAmount: 31000 }, emailDomain: 'gulfinlandhaulage.example', phone: '+971 4 880 1003', address: 'Jebel Ali Industrial Area 1, Dubai' },
+  { id: 'SUP-H4', name: SUPPLIER_NAMES['SUP-H4'], type: 'feeder', country: 'Bangladesh', port: 'Singapore', taxId: 'BD-BIN-000123456-0101', bankAccount: 'Sonali Bank ••••9484', history12m: { count: 24, avgAmount: 52000 }, emailDomain: 'bobfeeders.example', phone: '+880 31 250 1004', address: 'Agrabad Commercial Area, Chittagong' },
+  { id: 'SUP-H5', name: SUPPLIER_NAMES['SUP-H5'], type: 'depot', country: 'Kenya', port: 'Mombasa', taxId: 'KE-PIN-P052345678S', bankAccount: 'KCB ••••9485', history12m: { count: 36, avgAmount: 29500 }, emailDomain: 'eacdepot.example', phone: '+254 41 220 1005', address: 'Port Reitz Road, Mombasa' },
+  { id: 'SUP-H6', name: SUPPLIER_NAMES['SUP-H6'], type: 'port-agent', country: 'China', port: 'Qingdao', taxId: 'CN-USCC-91370211MA3D5678Y', bankAccount: 'Bank of China ••••9486', history12m: { count: 11, avgAmount: 9200 }, emailDomain: 'shandongoceanagency.example', phone: '+86 532 8000 6006', address: 'Xinjiang Road, Shibei District, Qingdao' },
+  { id: 'SUP-H7', name: SUPPLIER_NAMES['SUP-H7'], type: 'bunker', country: 'Singapore', port: 'Singapore', taxId: 'SG-GST-201502345H', bankAccount: 'DBS ••••9487', history12m: { count: 18, avgAmount: 610000 }, emailDomain: 'lioncitymarinefuels.example', phone: '+65 6200 1007', address: '12 Pulau Bukom Road, Singapore' },
 ];
 
 // ---------------------------------------------------------------- Contracts
@@ -186,7 +186,8 @@ export const heroSpecs: InvoiceSpec[] = [
     lines: [['Container haulage', 120, 'TEU', 310]],
     grnId: 'POD-JEA-0211W',
     checks: {
-      'k-rates': ['review',
+      'k-rates': ['pass', 'Billed at the approved time-bound rate of USD 310.00 per TEU (contract rate USD 285.00).'],
+      'k-approvals': ['review',
         'Billed USD 310.00 per TEU; the contract rate is USD 285.00 (expected USD 34,200.00, variance USD 3,000.00). The variance is fully covered by the time-bound approval of USD 310.00 per TEU from 1 Nov to 31 Dec 2026 (fuel surcharge), approved by the Head of Procurement.',
         [{ kind: 'approval_email', id: 'TRA-GIH-01', label: 'Approval email' }]],
     },
@@ -205,7 +206,7 @@ export const heroSpecs: InvoiceSpec[] = [
     lines: [['Feeder slots', 300, 'TEU', 195]],
     grnId: 'FLR-SIN-0456N', overbilled: 6120,
     checks: {
-      'k-rates': ['fail',
+      'k-addenda': ['fail',
         'Billed USD 195.00 per TEU. Addendum 2, effective 1 Oct 2026, lowered this route to USD 180.00 per TEU. Correct base: 300 × 180.00 = USD 54,000.00.',
         [{ kind: 'addendum', id: 'AM-BBF-02', label: 'Addendum 2' }]],
       'k-discount': ['fail',
@@ -253,9 +254,9 @@ export const heroSpecs: InvoiceSpec[] = [
     lines: [['Port agency and husbandry services', 1, 'lump sum', 46800]],
     grnId: 'SOF-TAO-0175E',
     checks: {
-      'p-amount': ['fail', 'USD 46,800.00 is about 5× this supplier’s 12-month average of USD 9,200.00.'],
+      'p-amount': ['fail', 'USD 46,800.00 is about 5× this supplier’s 12-month average of USD 9,200.00.', undefined, { multiple: 46800 / 9200 }],
       'p-sender': ['fail', 'Sent from shandong-oceanagency.example. The domain on record is shandongoceanagency.example.'],
-      'p-timing': ['review', 'This supplier normally invoices in the last week of the month. This invoice arrived on the 9th.'],
+      'p-timing': ['review', 'This supplier normally invoices in the last week of the month. This invoice arrived on the 9th.', undefined, { days: 15 }],
     },
     suggest: {
       action: 'escalate',
@@ -272,7 +273,7 @@ export const heroSpecs: InvoiceSpec[] = [
     checks: {
       'm-qty': ['fail',
         'Billed 1,250.000 MT. The Bunker Delivery Note shows 1,214.000 MT delivered (USD 742,968.00). Variance: 36.000 MT, USD 22,032.00.',
-        [{ kind: 'grn', id: 'BDN-SIN-0087E', label: 'Bunker Delivery Note' }]],
+        [{ kind: 'grn', id: 'BDN-SIN-0087E', label: 'Bunker Delivery Note' }], { pct: (36 / 1214) * 100 }],
     },
     suggest: {
       action: 'send_back',

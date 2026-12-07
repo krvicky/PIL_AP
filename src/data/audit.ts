@@ -13,6 +13,7 @@ const ACTION_TEXT = {
   send_back: 'Send back to supplier',
   override: 'Override and continue',
   escalate: 'Escalate to manager',
+  ask_info: 'Ask for additional information',
 } as const;
 
 const addSeconds = (iso: string, s: number) => new Date(new Date(iso).getTime() + s * 1000).toISOString();
@@ -127,6 +128,10 @@ export function seedAuditTrail({ invoices, cases, suppliers }: TrailInput): { ev
     } else if (kase && !kase.escalatedBy.includes('(AP Analyst)')) {
       push({ at: kase.escalatedAt, actorType: 'agent', actor: kase.escalatedBy, action: 'Escalated to the manager', detail: `${kase.id}: ${kase.headline}` });
       move(kase.escalatedAt, 'Escalated');
+    } else if (inv.hold && inv.placedBy === 'agents') {
+      push({ at: inv.hold.since, actorType: 'agent', actor: inv.hold.by, action: 'Put on hold',
+        detail: `Reason: ${inv.hold.reason}`, comment: inv.hold.comment });
+      move(inv.hold.since, 'On hold');
     } else {
       move(routedAt, 'Needs action');
     }
@@ -138,7 +143,7 @@ export function seedAuditTrail({ invoices, cases, suppliers }: TrailInput): { ev
         detail: `Priority: ${kase.priority}`, comment: msg?.text });
       move(kase.escalatedAt, 'Escalated');
     }
-    if (inv.hold) {
+    if (inv.hold && inv.placedBy !== 'agents') {
       push({ at: inv.hold.since, actorType: 'human', actor: inv.hold.by, action: 'Put on hold',
         detail: `Reason: ${inv.hold.reason}${inv.hold.followUp ? ` · follow up by ${inv.hold.followUp}` : ''}`, comment: inv.hold.comment });
       move(inv.hold.since, 'On hold');

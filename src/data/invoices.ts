@@ -2,7 +2,7 @@ import type {
   AgentVerdict, GoodsReceipt, InvoiceHold, Invoice, InvoiceLine, InvoiceSourceType, InvoiceStatus, Port, PurchaseOrder, SuggestedAction, Supplier,
 } from '../types';
 import {
-  assembleChecks, buildLaterChecks, CHECK_STAGES, completenessChecks, outcomesKey, RECEIPT_DOC_TYPE, stageOutcome, type CheckOverrides,
+  assembleChecks, buildLaterChecks, CHECK_STAGES, completenessStage, outcomesKey, toFindings, RECEIPT_DOC_TYPE, stageOutcome, type CheckOverrides,
 } from './checks';
 import type { CheckRules } from './checkRules';
 import { addDays, addMinutes } from './clock';
@@ -51,6 +51,8 @@ export interface InvoiceSpec {
   closedAt?: string;
   paidOn?: string;
   comment?: { by: string; text: string; at: string };
+  /** Who placed the invoice in its seeded queue; defaults to agents, or the person who placed a hold. */
+  placedBy?: Invoice['placedBy'];
   /** Seeded hold (status must be 'on_hold'). */
   hold?: InvoiceHold;
   /** History: a completeness failure that an analyst overrode with this comment; later stages then ran. */
@@ -128,7 +130,7 @@ export function buildInvoice(s: InvoiceSpec, ctx: BuildContext, seq: number): { 
     serviceConfirmationRef: grn?.id ?? '',
     fieldSources,
   };
-  let { checks, deferred } = assembleChecks(completenessChecks(header, supplier.type, ctx.rules), buildLaterChecks(s.checks));
+  let { checks, deferred } = assembleChecks(completenessStage(header, supplier.type, ctx.rules, s.checks), buildLaterChecks(s.checks));
   if (s.overridden && deferred) {
     checks = {
       completeness: checks.completeness.map((c) => (c.result === 'fail' ? { ...c, result: 'review' as const, reason: `Overridden by analyst: ${s.overridden}` } : c)),
@@ -156,6 +158,9 @@ export function buildInvoice(s: InvoiceSpec, ctx: BuildContext, seq: number): { 
     checks,
     deferredChecks: deferred,
     suggestedAction: s.suggest ?? PASS_SUGGEST,
+    baseSuggestion: s.suggest ?? PASS_SUGGEST,
+    findings: toFindings(s.checks),
+    placedBy: s.placedBy ?? (s.hold ? 'person' : 'agents'),
     hero: s.hero,
     hold: s.hold,
     comments: s.hold ? [{ at: s.hold.since, by: s.hold.by, text: s.hold.comment }] : s.comment ? [s.comment] : [],
@@ -224,14 +229,13 @@ export const backgroundSpecs: InvoiceSpec[] = [
   { no: 'KBT-26-3381', sup: 'SUP-02', po: '4500012112', src: 'Email', status: 'needs_action', vessel: VESSELS.seaMeridian, voyage: 'SM042W', port: 'Port Klang', recv: '2026-12-04T09:05:00',
     lines: [['Discharge / load (40ft)', 340, 'move', 106]], grnQtys: null,
     checks: {
-      'm-grn': ['fail', 'No receipt reference on the invoice, and no terminal receipt exists yet for SM042W.'],
-      'm-qty': ['review', 'Cannot compare billed and received quantity until a receipt is posted.'],
+      'm-qty': ['fail', 'No receipt reference on the invoice, and no terminal receipt exists yet for SM042W, so billed quantity cannot be confirmed.'],
     },
     suggest: { action: 'send_back', rationale: 'Ask the terminal to resend with the receipt (EIR) reference for voyage SM042W.' } },
-  { no: 'GCS-26-0912', sup: 'SUP-03', po: '4500012113', src: 'Email', status: 'escalated', vessel: VESSELS.jadeHorizon, voyage: 'JH091W', port: 'Jebel Ali', recv: '2026-12-02T14:20:00',
+  { no: 'GCS-26-0912', sup: 'SUP-03', po: '4500012113', src: 'Email', status: 'escalated', placedBy: 'person', vessel: VESSELS.jadeHorizon, voyage: 'JH091W', port: 'Jebel Ali', recv: '2026-12-02T14:20:00',
     lines: [['Agency fee per call', 1, 'call', 1600], ['Documentation', 1, 'call', 160]],
     checks: {
-      'k-rates': ['fail', 'Agency fee billed at USD 1,600; contract rate is USD 1,450. The temporary USD 1,600 approval ended on 31 Oct 2026.'],
+      'k-rates': ['fail', 'Agency fee billed at USD 1,600; contract rate is USD 1,450. The temporary USD 1,600 approval ended on 31 Oct 2026.', undefined, { pct: (150 / 1450) * 100, amount: 150, base: 1450 }],
     },
     suggest: { action: 'escalate', rationale: 'Overbilling depends on whether the temporary rate was extended. Needs a manager decision.' } },
   { no: 'SMF-26-7745', sup: 'SUP-04', po: '4500012114', src: 'SharePoint', status: 'escalated', vessel: VESSELS.orientLumen, voyage: 'OL208W', port: 'Singapore', recv: '2026-12-03T16:40:00',
@@ -243,13 +247,14 @@ export const backgroundSpecs: InvoiceSpec[] = [
   { no: 'CHL-26-0458', sup: 'SUP-05', po: '4500012115', src: 'Email', status: 'needs_action', vessel: VESSELS.equatorDawn, voyage: 'ED013W', port: 'Mombasa', recv: '2026-12-05T07:15:00',
     lines: [['Mombasa – Nairobi (40ft)', 24, 'trip', 1180]], grnQtys: [21],
     checks: {
-      'm-qty': ['fail', 'Billed 24 trips, but only 21 trips are confirmed by delivery receipts.'],
+      'm-qty': ['fail', 'Billed 24 trips, but only 21 trips are confirmed by delivery receipts.', undefined, { pct: (3 / 21) * 100 }],
     },
     suggest: { action: 'send_back', rationale: 'Request a credit note for 3 trips (USD 3,540) or proof of delivery.' } },
-  { no: 'YSD-26-2210', sup: 'SUP-06', po: '4500012116', src: 'EDI', status: 'escalated', vessel: VESSELS.orientLumen, voyage: 'OL207E', port: 'Qingdao', recv: '2026-12-01T02:45:00',
+  { no: 'YSD-26-2210', sup: 'SUP-06', po: '4500012116', src: 'EDI', status: 'on_hold', placedBy: 'agents',
+    hold: { reason: 'Awaiting supplier response', comment: 'Duplicate invoice number: same amount, PO and voyage as YSD-26-2201, already paid on 18 Nov. Held until the depot confirms.', since: '2026-12-01T02:48:00', by: 'Completeness agent' }, vessel: VESSELS.orientLumen, voyage: 'OL207E', port: 'Qingdao', recv: '2026-12-01T02:45:00',
     lines: [['Lift on / lift off', 240, 'lift', 28], ['Container washing', 60, 'unit', 18]],
     checks: {
-      'p-dup': ['fail', 'Same amount, PO and voyage as YSD-26-2201, already paid on 18 Nov.'],
+      'c-dupno': ['fail', 'Same amount, PO and voyage as YSD-26-2201, already paid on 18 Nov.'],
     },
     suggest: { action: 'escalate', rationale: 'Likely duplicate. Block payment and confirm with the depot.' } },
   { no: 'MFL-26-1187', sup: 'SUP-07', po: '4500012117', src: 'EDI', status: 'on_hold',
@@ -270,7 +275,7 @@ export const backgroundSpecs: InvoiceSpec[] = [
     hold: { reason: 'Awaiting internal clarification', comment: 'Asked Procurement to confirm TRA-1011 covers voyage SM042W', since: '2026-12-05T10:30:00', followUp: '2026-12-12', by: 'Priya Nair' }, vessel: VESSELS.seaMeridian, voyage: 'SM042W', port: 'Singapore', recv: '2026-12-04T05:20:00',
     lines: [['Discharge / load (20ft)', 300, 'move', 82], ['Discharge / load (40ft)', 280, 'move', 126]],
     checks: {
-      'k-rates': ['review', '40ft move billed at USD 126 instead of USD 118. A peak-season approval (TRA-1011) covers this until 31 Dec.'],
+      'k-approvals': ['review', '40ft move billed at USD 126 instead of USD 118. A peak-season approval (TRA-1011) covers this until 31 Dec.'],
     },
     suggest: { action: 'override', rationale: 'Rate is covered by the email approval TRA-1011. Override and reference it.' } },
   { no: 'KBT-26-3402', sup: 'SUP-02', taxId: '', po: '4500012122', src: 'Manual', status: 'needs_action', vessel: VESSELS.orientLumen, voyage: 'OL208W', port: 'Port Klang', recv: '2026-12-05T11:00:00',
@@ -281,8 +286,8 @@ export const backgroundSpecs: InvoiceSpec[] = [
   { no: 'LGT-26-5531', sup: 'SUP-01', po: '4500012119', src: 'EDI', status: 'needs_action', vessel: VESSELS.harborCrest, voyage: 'HC119E', port: 'Singapore', recv: '2026-12-06T08:00:00',
     lines: [['Reefer plug-in', 230, 'day', 32]], grnQtys: [175],
     checks: {
-      'm-qty': ['fail', 'Billed 230 reefer days; terminal logs show 175.'],
-      'p-amount': ['review', 'Reefer days are 2.4× the 3-month average for this vessel.'],
+      'm-qty': ['fail', 'Billed 230 reefer days; terminal logs show 175.', undefined, { pct: (55 / 175) * 100 }],
+      'p-amount': ['review', 'Reefer days are 3.4× the 12-month average for this vessel.', undefined, { multiple: 3.4 }],
     },
     suggest: { action: 'escalate', rationale: 'Quantity gap and an unusual spike. Escalate for a decision.' } },
 ];

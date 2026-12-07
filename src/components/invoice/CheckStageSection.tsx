@@ -2,7 +2,9 @@ import clsx from 'clsx';
 import { ChevronDown, ChevronRight, FileText, ListChecks, Mail } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useState, type ReactNode } from 'react';
-import { stageLabel, stageOutcome } from '../../data/checks';
+import { COMPLETENESS_FIELDS, stageLabel, stageOutcome } from '../../data/checks';
+import { RESPONSE_LABEL, responseFor } from '../../data/engine';
+import { useStore } from '../../store/useStore';
 import type { CheckOutcome, CheckResult, CheckStage } from '../../types';
 import { AgentChip } from '../agent/Agent';
 import { DocLink } from '../documents/DocumentModal';
@@ -11,12 +13,16 @@ import { Dot, OUTCOME_DOT, OutcomeChip } from '../ui';
 /** How a completeness result reads for a single field. */
 const FIELD_STATE: Record<CheckOutcome, string> = { pass: 'Present', fail: 'Missing', review: 'Missing · overridden', na: 'Not required', not_run: '' };
 
-export function CheckStageSection({ stage, checks, children, defaultOpen }: {
+export function CheckStageSection({ stage, checks, children, defaultOpen, amount }: {
   stage: CheckStage; checks: CheckResult[]; children?: ReactNode; defaultOpen?: boolean;
+  /** Invoice amount, for the escalation condition in the configured-response note. */
+  amount?: number;
 }) {
+  const engine = useStore((s) => s.engine);
   const outcome = stageOutcome(checks);
   const [open, setOpen] = useState(defaultOpen ?? (outcome === 'fail' || outcome === 'review'));
   const relevant = checks.filter((c) => c.result !== 'na');
+  const fieldChecks = relevant.filter((c) => COMPLETENESS_FIELDS.some((f) => `c-${f.field}` === c.id));
   const passed = relevant.filter((c) => c.result === 'pass').length;
   const notRun = outcome === 'not_run';
   const isCompleteness = stage === 'completeness';
@@ -32,9 +38,9 @@ export function CheckStageSection({ stage, checks, children, defaultOpen }: {
         <div className="border-t border-ta-grey-200 px-4 py-3">
           {isCompleteness && (
             <div className="mb-3 flex items-center justify-between text-sm text-ta-grey-700">
-              <span>{relevant.length} fields required for this supplier type · {relevant.length - passed} missing</span>
-              <Link to="/admin/rules" className="inline-flex items-center gap-1 font-medium text-ta-orange hover:underline">
-                <ListChecks size={13} /> Required by check rules
+              <span>{fieldChecks.length} fields required for this supplier type · {fieldChecks.filter((c) => c.result !== 'pass').length} missing</span>
+              <Link to="/admin/validation-engine" className="inline-flex items-center gap-1 font-medium text-ta-orange hover:underline">
+                <ListChecks size={13} /> Configured in Validation engine
               </Link>
             </div>
           )}
@@ -52,6 +58,11 @@ export function CheckStageSection({ stage, checks, children, defaultOpen }: {
                     )}
                   </div>
                   <div className="text-sm text-ta-grey-700">{c.reason}</div>
+                  {(c.result === 'fail' || c.result === 'review') && amount !== undefined && (
+                    <div className="mt-0.5 text-caption text-ta-grey-700">
+                      Configured response: <span className="font-medium text-black">{RESPONSE_LABEL[responseFor(c, amount, engine)].toLowerCase()}</span>
+                    </div>
+                  )}
                   {c.evidence?.map((e) => (
                     <DocLink key={e.id} doc={e}>
                       {e.kind === 'approval_email' ? <Mail size={13} /> : <FileText size={13} />} {e.label ?? 'View document'}

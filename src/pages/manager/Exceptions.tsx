@@ -8,11 +8,13 @@ export function Exceptions() {
   const { cases, invoices, suppliers } = useStore();
   const navigate = useNavigate();
   const [showDecided, setShowDecided] = useState(false);
+  // A case is live while its invoice is escalated and undecided (the engine may have moved it since).
+  const isLive = (c: (typeof cases)[number]) => !c.decision && invoices.find((i) => i.id === c.invoiceId)?.status === 'escalated';
   const heroOf = (c: (typeof cases)[number]) => invoices.find((i) => i.id === c.invoiceId)?.hero ?? 99;
   const rows = cases
-    .filter((c) => showDecided || !c.decision)
+    .filter((c) => showDecided || isLive(c))
     .sort((a, b) => heroOf(a) - heroOf(b) || b.escalatedAt.localeCompare(a.escalatedAt));
-  const open = cases.filter((c) => !c.decision).length;
+  const open = cases.filter(isLive).length;
 
   return (
     <div>

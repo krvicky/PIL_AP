@@ -1,29 +1,52 @@
-import { MessageSquare } from 'lucide-react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { MessageSquare, Search } from 'lucide-react';
+import { useState } from 'react';
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { AgentBanner, AgentGlyph } from '../../components/agent/Agent';
 import type { Column } from '../../components/ui';
-import { AgeCell, CheckChip, Chip, DataTable, Dot, PageHeader, SourceBadge, Tabs } from '../../components/ui';
+import { AgeCell, CheckChip, Chip, DataTable, Dot, Input, PageHeader, Select, SourceBadge } from '../../components/ui';
 import { appNow, TODAY_ISO } from '../../data/clock';
 import { CHECK_STAGES, stageOutcome } from '../../data/checks';
 import { agentVerdict } from '../../data/verdicts';
 import { fmtDate, fmtMoney } from '../../format';
-import { clearedByLabel, countByStatus, heroFirst, isOpenPayable, QUEUE_TABS, queueCount, type QueueTab } from '../../store/selectors';
+import { clearedByLabel, countByStatus, heroFirst, isOpenPayable, type QueueTab } from '../../store/selectors';
 import { useStore } from '../../store/useStore';
 import type { Invoice } from '../../types';
 
 const msSince = (iso?: string) => Math.max(0, new Date(appNow()).getTime() - new Date(iso ?? appNow()).getTime());
 const followUpOverdue = (i: Invoice) => !!i.hold?.followUp && i.hold.followUp < TODAY_ISO;
 
-export function Queue() {
+/** One page per analyst queue (left-rail items). */
+export const ANALYST_PAGES: Record<QueueTab, { path: string; title: string; subtitle: string }> = {
+  needs_action: { path: '/analyst/queue', title: 'Invoice queue', subtitle: 'Invoices the agents stopped for your review, with their findings and drafts ready.' },
+  on_hold: { path: '/analyst/on-hold', title: 'On hold', subtitle: 'Invoices waiting on a supplier, a colleague or a document. Release them when the answer arrives.' },
+  payables_queue: { path: '/analyst/payables', title: 'Payables queue', subtitle: 'Cleared invoices waiting for the next payment run.' },
+  escalated: { path: '/analyst/escalated', title: 'Escalated to manager', subtitle: 'Invoices with the manager, by you or by the agents.' },
+};
+
+export function Queue({ status = 'needs_action' }: { status?: QueueTab }) {
   const invoices = useStore((s) => s.invoices);
   const suppliers = useStore((s) => s.suppliers);
   const lastVisit = useStore((s) => s.analystLastVisit);
+  const ageT = useStore((s) => s.engine.thresholds);
   const navigate = useNavigate();
-  const [params, setParams] = useSearchParams();
-  const tab = (params.get('tab') as QueueTab) || 'needs_action';
-  const rows = invoices
-    .filter((i) => (tab === 'payables_queue' ? isOpenPayable(i) : i.status === tab))
+  const { pathname } = useLocation();
+  const [params] = useSearchParams();
+  const [q, setQ] = useState('');
+  const [source, setSource] = useState('');
+  const [supplierId, setSupplierId] = useState('');
+  const tab = status;
+  const page = ANALYST_PAGES[tab];
+  // Old tab links (?tab=…) go to their own page now.
+  const legacy = params.get('tab') as QueueTab | null;
+  const inTab = invoices.filter((i) => (tab === 'payables_queue' ? isOpenPayable(i) : i.status === tab));
+  const supplierName = (id: string) => suppliers.find((s) => s.id === id)?.name ?? '';
+  const needle = q.trim().toLowerCase();
+  const rows = inTab
+    .filter((i) => !source || i.source === source)
+    .filter((i) => !supplierId || i.supplierId === supplierId)
+    .filter((i) => !needle || [i.invoiceNo, supplierName(i.supplierId), i.vessel, i.voyage, i.poId].some((f) => f.toLowerCase().includes(needle)))
     .sort(heroFirst);
+  const suppliersInTab = [...new Set(inTab.map((i) => i.supplierId))].map((id) => ({ id, name: supplierName(id) })).sort((a, b) => a.name.localeCompare(b.name));
   const processing = countByStatus(invoices, 'processing');
   const touchless = invoices.filter((i) => i.clearedBy === 'agents' && i.clearedAt && i.clearedAt > lastVisit).length;
   const needAction = countByStatus(invoices, 'needs_action');
@@ -92,31 +115,45 @@ export function Queue() {
       ...ageCols,
     ];
 
+  if (legacy && legacy !== tab && ANALYST_PAGES[legacy]) return <Navigate to={ANALYST_PAGES[legacy].path} replace />;
+
   return (
     <div>
       <PageHeader
-        title="Invoice queue"
-        subtitle={processing ? `${processing} more invoice${processing > 1 ? 's are' : ' is'} still with the agents.` : 'All invoices have been checked by the agents.'}
+        title={page.title}
+        subtitle={tab === 'needs_action' && processing ? `${page.subtitle} ${processing} more invoice${processing > 1 ? 's are' : ' is'} still with the agents.` : page.subtitle}
       />
-      <AgentBanner slim className="mb-4"
-        headline={`${touchless} invoice${touchless === 1 ? '' : 's'} cleared without human touch since your last visit, ${needAction} need${needAction === 1 ? 's' : ''} your action`} />
-      <Tabs
-        tabs={QUEUE_TABS.map((t) => ({ ...t, count: queueCount(invoices, t.key) }))}
-        active={tab}
-        onChange={(k) => setParams({ tab: k })}
-      />
+      {tab === 'needs_action' && (
+        <AgentBanner slim className="mb-4"
+          headline={`${touchless} invoice${touchless === 1 ? '' : 's'} cleared without human touch since your last visit, ${needAction} need${needAction === 1 ? 's' : ''} your action`} />
+      )}
+      <div className="flex items-center gap-3">
+        <div className="relative w-[340px] shrink-0">
+          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-ta-grey-600" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search invoice, supplier, vessel or PO" className="pl-9" aria-label="Search this queue" />
+        </div>
+        <div className="w-44 shrink-0"><Select value={source} onChange={(e) => setSource(e.target.value)} aria-label="Filter by source">
+          <option value="">All sources</option>
+          {['EDI', 'Email', 'SharePoint', 'Manual'].map((x) => <option key={x}>{x}</option>)}
+        </Select></div>
+        <div className="w-72 shrink-0"><Select value={supplierId} onChange={(e) => setSupplierId(e.target.value)} aria-label="Filter by supplier">
+          <option value="">All suppliers</option>
+          {suppliersInTab.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+        </Select></div>
+        <span className="ml-auto whitespace-nowrap text-sm text-ta-grey-700">{rows.length} of {inTab.length} invoices</span>
+      </div>
       <div className="mt-4">
         <DataTable
           rows={rows}
           rowKey={(r) => r.id}
-          onRowClick={(r) => navigate(`/analyst/invoice/${r.id}`)}
+          onRowClick={(r) => navigate(`/analyst/invoice/${r.id}`, { state: { from: pathname, label: page.title } })}
           // Past follow-up date: a left border marker instead of full-row colouring.
           rowClassName={(r) => (tab === 'on_hold' && followUpOverdue(r) ? 'shadow-[inset_3px_0_0_#FE5304]' : undefined)}
-          empty="No invoices in this tab."
+          empty={inTab.length ? 'No invoices match the search or filters.' : 'Nothing here right now.'}
           columns={columns}
         />
       </div>
-      <p className="mt-2 text-caption text-ta-grey-600">Age dots: amber over 3 days, red over 7 days.</p>
+      <p className="mt-2 text-caption text-ta-grey-600">Age dots: amber after {ageT.ageAmberDays} days, red after {ageT.ageRedDays} days (set in the Validation engine).</p>
     </div>
   );
 }
