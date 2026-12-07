@@ -187,7 +187,7 @@ export function ValidationEngine() {
       </p>
 
       {/* Save / Discard: all changes apply together */}
-      <div className="fixed bottom-0 left-[240px] right-0 z-30 flex items-center justify-end gap-3 border-t border-ta-grey-150 bg-white px-8 py-3 shadow-float">
+      <div className="fixed bottom-0 left-[16.5rem] right-0 z-30 flex items-center justify-end gap-3 border-t border-ta-grey-150 bg-white px-8 py-3 shadow-float">
         <span className="mr-auto text-sm text-ta-grey-700">
           {dirty
             ? <><span className="font-medium text-black">Unsaved changes.</span> {pendingImpact} open invoice{pendingImpact === 1 ? '' : 's'} would change status.</>

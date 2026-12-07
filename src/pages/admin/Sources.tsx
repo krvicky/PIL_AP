@@ -2,9 +2,10 @@ import { FolderOpen, Mail, Network, RefreshCw, Upload, type LucideIcon } from 'l
 import { IntakeStepper } from '../../components/agent/IntakeStepper';
 import { useState } from 'react';
 import {
+  MoneyCell, SupplierCell,
   Button, ConnectorTile, DataTable, Field, HeaderBar, Input, Modal, PageHeader, Select, SourceBadge, StatusChip, TextArea,
 } from '../../components/ui';
-import { fmtDateTime, fmtMoney } from '../../format';
+import { fmtDateTime } from '../../format';
 import { useStore, type ManualUploadForm } from '../../store/useStore';
 
 const ICON: Record<string, LucideIcon> = { edi: Network, email: Mail, sharepoint: FolderOpen, manual: Upload };
@@ -129,12 +130,12 @@ export function Sources() {
           rows={recent}
           rowKey={(r) => r.id}
           columns={[
-            { key: 'no', header: 'Invoice no', render: (r) => <span className="id-text">{r.invoiceNo}</span> },
-            { key: 'sup', header: 'Supplier', render: (r) => suppliers.find((s) => s.id === r.supplierId)?.name },
-            { key: 'src', header: 'Source', render: (r) => <SourceBadge source={r.source} /> },
-            { key: 'status', header: 'Status', render: (r) => <StatusChip status={r.status} /> },
-            { key: 'amt', header: 'Amount', align: 'right', render: (r) => fmtMoney(r.amount, r.currency) },
-            { key: 'recv', header: 'Received', render: (r) => fmtDateTime(r.receivedAt) },
+            { key: 'no', header: 'Invoice no', width: 'shrink', render: (r) => <span className="id-text">{r.invoiceNo}</span> },
+            { key: 'sup', header: 'Supplier', render: (r) => <SupplierCell name={suppliers.find((s) => s.id === r.supplierId)?.name} /> },
+            { key: 'src', header: 'Source', width: 'shrink', render: (r) => <SourceBadge source={r.source} /> },
+            { key: 'status', header: 'Status', width: 'shrink', render: (r) => <StatusChip status={r.status} /> },
+            { key: 'amt', header: 'Amount', align: 'right', width: 'shrink', render: (r) => <MoneyCell amount={r.amount} currency={r.currency} digits={0} /> },
+            { key: 'recv', header: 'Received', width: 'shrink', render: (r) => fmtDateTime(r.receivedAt) },
           ]}
         />
       </div>

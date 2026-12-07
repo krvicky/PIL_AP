@@ -27,8 +27,8 @@ export const PERSONAS: Record<Persona, { label: string; home: string; blurb: str
     home: '/manager/exceptions',
     blurb: 'Decide escalated cases and track spend, contracts and POs.',
     nav: [
-      { to: '/manager/exceptions', label: 'Exceptions', icon: ShieldAlert },
-      { to: '/manager/payables', label: 'Payables queue', icon: Wallet },
+      { to: '/manager/exceptions', label: 'Exceptions', icon: ShieldAlert, count: 'escalated' },
+      { to: '/manager/payables', label: 'Payables queue', icon: Wallet, count: 'payables_queue' },
       { to: '/manager/insights', label: 'Insights', icon: LayoutDashboard },
     ],
   },

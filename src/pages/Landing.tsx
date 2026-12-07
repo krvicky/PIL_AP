@@ -12,7 +12,7 @@ export function Landing() {
     <div className="relative flex h-full min-h-[810px] flex-col overflow-hidden bg-white px-16 py-10">
       <OrangeArc size={560} className="pointer-events-none absolute -bottom-10 -right-10" />
       <div className="flex items-center justify-between">
-        <img src={LOGO_SRC} alt="Tiger Analytics" className="h-10" />
+        <img src={LOGO_SRC} alt="Tiger Analytics" className="h-14 w-auto" />
       </div>
 
       <div className="mt-20 max-w-[760px]">

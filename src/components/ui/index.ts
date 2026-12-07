@@ -13,3 +13,6 @@ export * from './Tabs';
 export * from './Form';
 export * from './Toast';
 export * from './AgeCell';
+export * from './Cells';
+export * from './StatStrip';
+export * from './FilterBar';

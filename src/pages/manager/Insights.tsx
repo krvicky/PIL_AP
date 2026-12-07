@@ -17,7 +17,7 @@ import { useStore } from '../../store/useStore';
 const ORANGE = '#F7901D';
 const MUTED = '#D3D3D3';
 const GRID = '#EBEBEB';
-const AXIS = { fontSize: 12, fill: '#595959', fontFamily: '"IBM Plex Sans", Arial, sans-serif' };
+const AXIS = { fontSize: 13, fill: '#595959', fontFamily: '"IBM Plex Sans", Arial, sans-serif' };
 const k = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(2)}M` : `${Math.round(n / 1000)}k`);
 const pct = (n: number) => `${Math.round(n * 100)}%`;
 const usd = (n: number) => fmtMoney(n, 'USD', 0);
