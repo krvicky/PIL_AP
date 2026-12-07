@@ -1,0 +1,42 @@
+import { Bot, FileStack, FileText, Inbox, LayoutDashboard, Package, ShieldAlert, type LucideIcon } from 'lucide-react';
+import type { Persona } from '../types';
+
+export interface NavItem {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+}
+
+export const PERSONAS: Record<Persona, { label: string; home: string; blurb: string; nav: NavItem[] }> = {
+  analyst: {
+    label: 'AP Analyst',
+    home: '/analyst/agents',
+    blurb: 'Watch the agents work and clear the invoices they flag.',
+    nav: [
+      { to: '/analyst/agents', label: 'Agents at work', icon: Bot },
+      { to: '/analyst/queue', label: 'Invoice queue', icon: Inbox },
+    ],
+  },
+  manager: {
+    label: 'AP Manager',
+    home: '/manager/exceptions',
+    blurb: 'Decide escalated cases and track spend, contracts and POs.',
+    nav: [
+      { to: '/manager/exceptions', label: 'Exceptions', icon: ShieldAlert },
+      { to: '/manager/insights', label: 'Insights', icon: LayoutDashboard },
+    ],
+  },
+  admin: {
+    label: 'Admin',
+    home: '/admin/sources',
+    blurb: 'Connect invoice and contract sources, and manage POs and receipts.',
+    nav: [
+      { to: '/admin/sources', label: 'Invoice sources', icon: FileStack },
+      { to: '/admin/contracts', label: 'Contracts', icon: FileText },
+      { to: '/admin/po-grn', label: 'POs & receipts', icon: Package },
+    ],
+  },
+};
+
+export const personaFromPath = (path: string): Persona =>
+  path.startsWith('/manager') ? 'manager' : path.startsWith('/admin') ? 'admin' : 'analyst';

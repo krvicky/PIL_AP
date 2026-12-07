@@ -1,0 +1,60 @@
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&display=swap');
+/* Carlito is metric-compatible with Calibri */
+@import url('https://fonts.googleapis.com/css2?family=Carlito:wght@400;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* TIGER_DESIGN_GUIDE.md §8.1 — copied verbatim */
+:root {
+  /* Brand */
+  --ta-orange: #F7901D;
+  --ta-orange-deep: #FE5304;
+  --ta-orange-light: #F9B66B;
+  --ta-peach: #FABC75;
+  --ta-orange-tint: #FDE9D2;
+  --ta-orange-tint-2: #FEF5EC;
+  --ta-brown: #683C0C;
+
+  /* Neutrals */
+  --ta-black: #000000;
+  --ta-charcoal: #4F4F4F;
+  --ta-grey-700: #595959;
+  --ta-grey-600: #959595;
+  --ta-grey-500: #AEAEAF;
+  --ta-grey-400: #B9B9B9;
+  --ta-grey-300: #D3D3D3;
+  --ta-grey-200: #D9D9D9;
+  --ta-grey-150: #EBEBEB;
+  --ta-grey-100: #F2F2F2;
+  --ta-grey-50:  #F5F5F5;
+  --ta-white: #FFFFFF;
+
+  /* Workflow semantics */
+  --ta-agent: #C4FEE8;
+  --ta-hitl: #FFF2CC;
+  --ta-manual: #D3D3D3;
+
+  /* Categorical / status */
+  --ta-green: #05C97F;
+  --ta-yellow: #FFBE02;
+
+  /* Type */
+  --font-display: 'Poppins', 'Segoe UI', sans-serif;
+  --font-body: Calibri, 'Carlito', 'Segoe UI', Arial, sans-serif;
+  --font-diagram: Arial, 'Helvetica Neue', Helvetica, sans-serif;
+
+  --ta-gradient-arc: linear-gradient(20deg, #FE5304 0%, #F7901D 45%, #FAB86C 100%);
+}
+
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: var(--ta-white);
+  color: var(--ta-black);
+  font-family: var(--font-body);
+  font-size: 15px;
+  min-width: 1440px;
+}
+h1, h2, h3, h4 { font-family: var(--font-display); font-weight: 500; }

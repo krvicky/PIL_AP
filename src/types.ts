@@ -1,0 +1,256 @@
+export type Persona = 'analyst' | 'manager' | 'admin';
+
+export type SupplierType = 'terminal' | 'port-agent' | 'bunker' | 'haulier' | 'depot' | 'feeder';
+export type Port = 'Singapore' | 'Port Klang' | 'Jebel Ali' | 'Mombasa' | 'Qingdao';
+
+export interface Supplier {
+  id: string;
+  name: string;
+  type: SupplierType;
+  country: string;
+  port: Port;
+  taxId: string;
+  emailDomain: string;
+  phone: string;
+  address: string;
+}
+
+/** A link to an on-screen document generated from the data. */
+export type DocKind = 'invoice' | 'po' | 'grn' | 'contract' | 'addendum' | 'approval_email';
+export interface DocRef {
+  kind: DocKind;
+  id: string;
+  label?: string;
+}
+
+export type ContractSource = 'Email' | 'SharePoint' | 'SAP Ariba' | 'Oracle' | 'Icertis';
+export type ContractStatus = 'active' | 'expiring' | 'expired' | 'draft';
+
+export interface RateCardLine {
+  item: string;
+  unit: string;
+  rate: number;
+  currency: string;
+}
+export interface DiscountTier {
+  fromQty: number;
+  toQty: number | null;
+  discountPct: number;
+}
+/** Source document for an amendment or a time-bound approval. Rendered on screen. */
+export interface SourceDoc {
+  docType: 'email' | 'addendum';
+  /** File name or email subject shown as the link text. */
+  docRef: string;
+  title: string;
+  body: string[];
+  from?: string;
+  to?: string;
+  subject?: string;
+  /** Date the email was sent or the addendum signed. */
+  sentOn?: string;
+}
+export interface Amendment extends SourceDoc {
+  id: string;
+  date: string;
+  summary: string;
+}
+export interface TempRateApproval extends SourceDoc {
+  id: string;
+  item: string;
+  rate: number;
+  validFrom: string;
+  validTo: string;
+  reason: string;
+  approvedBy: string;
+}
+export interface Contract {
+  id: string;
+  supplierId: string;
+  serviceType: string;
+  validFrom: string;
+  validTo: string;
+  status: ContractStatus;
+  source: ContractSource;
+  currency: string;
+  rateCard: RateCardLine[];
+  discountTiers: DiscountTier[];
+  /** Volume billed so far in the current discount period (drives the threshold tracker). */
+  volumeYtd: number;
+  volumeUnit?: string;
+  amendments: Amendment[];
+  tempRateApprovals: TempRateApproval[];
+}
+
+export interface PurchaseOrder {
+  id: string;
+  supplierId: string;
+  contractId: string;
+  description: string;
+  currency: string;
+  value: number;
+  quantity: number;
+  unit: string;
+  consumedValue: number;
+  consumedQty: number;
+  createdAt: string;
+  blanket?: boolean;
+}
+
+export interface ReceiptLine {
+  description: string;
+  qty: number;
+  unit: string;
+}
+export interface GoodsReceipt {
+  id: string;
+  poId: string;
+  /** Receipt document type, e.g. "Bunker Delivery Note". */
+  docType: string;
+  date: string;
+  lines: ReceiptLine[];
+  port: Port;
+  vessel: string;
+  voyage?: string;
+}
+
+export type InvoiceSourceType = 'EDI' | 'Email' | 'SharePoint' | 'Manual';
+export type InvoiceStatus =
+  | 'processing'
+  | 'needs_action'
+  | 'payment_queue'
+  | 'escalated'
+  | 'sent_back'
+  | 'rejected';
+
+export type CheckStage = 'completeness' | 'contract' | 'threeWay' | 'pattern';
+/** na = not required for this supplier type; not_run = waiting for an earlier stage. */
+export type CheckOutcome = 'pass' | 'fail' | 'review' | 'na' | 'not_run';
+
+export interface CheckResult {
+  id: string;
+  label: string;
+  result: CheckOutcome;
+  reason: string;
+  evidence?: DocRef[];
+}
+export type StageChecks = Record<CheckStage, CheckResult[]>;
+
+export interface InvoiceLine {
+  description: string;
+  qty: number;
+  unit: string;
+  unitPrice: number;
+  amount: number;
+}
+
+export type SuggestedActionType = 'approve' | 'send_back' | 'override' | 'escalate';
+export interface DraftMessage {
+  kind: 'email' | 'credit_note' | 'quantity_dispute';
+  to: string;
+  subject: string;
+  body: string[];
+}
+export interface SuggestedAction {
+  action: SuggestedActionType;
+  rationale: string;
+  draft?: DraftMessage;
+}
+
+export interface InvoiceComment {
+  at: string;
+  by: string;
+  text: string;
+}
+
+export interface Invoice {
+  id: string;
+  invoiceNo: string;
+  supplierId: string;
+  poId: string;
+  contractId: string;
+  grnIds: string[];
+  source: InvoiceSourceType;
+  status: InvoiceStatus;
+  /** Header fields as extracted from the invoice. '' means missing. */
+  vessel: string;
+  voyage: string;
+  port: Port;
+  route?: string;
+  serviceDate: string;
+  supplierTaxId: string;
+  receivedAt: string;
+  invoiceDate: string;
+  currency: string;
+  senderEmail?: string;
+  amount: number;
+  lines: InvoiceLine[];
+  imagePath: string;
+  checks: StageChecks;
+  /** Results for stages 2–4, held back while the completeness check fails. */
+  deferredChecks?: Omit<StageChecks, 'completeness'>;
+  suggestedAction: SuggestedAction;
+  manualUpload?: { reason: string; proofFileName: string; fileName: string };
+  comments: InvoiceComment[];
+  /** Scripted demo invoice number (1–7). Pinned to the top of queues. */
+  hero?: number;
+  clearedBy?: 'agents' | 'analyst' | 'manager';
+  /** Amount the agents found billed above what is due. Feeds the Insights KPI. */
+  overbilledAmount?: number;
+}
+
+/** Fields an analyst can correct when overriding a completeness failure. */
+export type CorrectableField = 'poId' | 'contractId' | 'vessel' | 'voyage' | 'serviceDate' | 'supplierTaxId' | 'currency';
+
+export interface SimilarCase {
+  id: string;
+  scope: 'same' | 'other';
+  supplierName: string;
+  invoiceNo: string;
+  summary: string;
+  resolution: string;
+  resolvedOn: string;
+}
+
+export type CaseDecision = 'approve' | 'reject' | 'request_info';
+export interface Case {
+  id: string;
+  invoiceId: string;
+  category: string;
+  headline: string;
+  escalatedBy: string;
+  escalatedAt: string;
+  narrative: string[];
+  similarCases: SimilarCase[];
+  recommendation: { action: CaseDecision; rationale: string };
+  decision?: { outcome: CaseDecision; note: string; at: string; by: string };
+}
+
+export interface AuditEvent {
+  id: string;
+  at: string;
+  actor: string;
+  kind: 'agent' | 'human';
+  invoiceId?: string;
+  message: string;
+}
+
+export interface Connector {
+  id: string;
+  name: string;
+  kind: 'invoice' | 'contract';
+  status: 'connected' | 'syncing' | 'error' | 'manual';
+  lastSync: string;
+  received: number;
+  description: string;
+}
+
+/** Simulated invoice moving through the "Agents at work" pipeline. */
+export type PipelineStage = 'ingest' | 'completeness' | 'contract' | 'threeWay' | 'pattern';
+export interface PipelineItem {
+  id: string;
+  invoiceNo: string;
+  supplierName: string;
+  stage: PipelineStage;
+  outcome: 'pass' | 'flag';
+}
