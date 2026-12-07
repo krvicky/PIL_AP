@@ -27,19 +27,23 @@ On-screen text must never call the product a "demo" (no "demo data", no "Reset d
   - `checks.ts` is the check engine. The completeness check is computed from 10 header fields, as required by the check rules (`checkRules.ts`, edited on Admin › Check rules; by default container depots don't need vessel or voyage). `fieldSources` records fields that are not printed on the invoice and where the agents took them from. Stages 2–4 come from seeded results (`buildLaterChecks`). When completeness fails, they show as "not run" until the analyst overrides (see `deferredChecks`). `RECEIPT_DOC_TYPE` maps each supplier type to its GRN / service confirmation document.
   - `invoices.ts` builds the hero and background invoices and their receipts from short specs (`buildInvoice`).
   - `history.ts` generates a deterministic Sep–Nov 2026 history (seeded PRNG) so Insights can compare months. Two rules keep it consistent with the heroes: November's overbilling is only H4 + H7 (USD 28,152.00), and Shandong's history averages about USD 9,200 and always arrives in the last week of the month. Paid history (`paidOn`) has left the Payables queue.
-  - `audit.ts` generates the audit trail for every seeded invoice. `incoming.ts` holds the invoices that "Sync now" pulls from each source.
+  - `audit.ts` generates the audit trail for every seeded invoice (heroes get the complete version: started/finished per stage with documents consulted). Seeded event times are normalised to UTC ISO so trails sort correctly.
+  - `agents.ts` names the agents by role (Intake, Completeness, Contract, Matching, Pattern agent), maps statuses to queue names (`queueOf`) and lists hold reasons and escalation quick-fill chips. Open statuses are Needs action, On hold and Escalated (`isOpen`). `incoming.ts` holds the invoices that "Sync now" pulls from each source.
   - `verdicts.ts` has `agentVerdict(inv)`, the one-line and banner text the agents show for an invoice. Hero invoices carry a written `verdict` until a person changes their status.
   - `checkRules.ts` defines the check rules matrix (fields × supplier types) and `DEFAULT_RULES`.
   - `clock.ts` holds the app's "today" (`TODAY`, 10 Dec 2026) and `appNow()` for runtime timestamps.
   - `getSeed()` in `index.ts` combines the hero, background and history data and returns a deep clone.
 - `src/components/agent/` is the agent visual language: `AgentBanner`, `AgentChip`, `AgentCard`, `AgentLegend` and `IntakeStepper`. Mint (`ta-agent`, `#C4FEE8`) means "produced by an agent" and must not be used anywhere else.
 - `src/components/documents/` renders the PO, GRN, contract, addendum, email and draft documents on screen from the data. `DocumentModal` is mounted once in `AppShell`; open a document with `useDocViewer().open({ kind, id })` or `<DocLink>`.
-- `src/store/useStore.ts` is the single Zustand store. It is persisted to localStorage under the key `ipw-state-v4`. Bump the key when the seed changes shape.
+- `src/store/useStore.ts` is the single Zustand store. It is persisted to localStorage under the key `ipw-state-v5`. Bump the key when the seed changes shape.
   - Every action that changes an invoice's status lives in this store, records who cleared or closed it (`clearedBy`, `clearedByName`, `clearedAt`, `closedAt`) and logs an `AuditEvent`.
   - New invoices (manual upload, `syncSource`) run the four checks live, one stage every `STAGE_MS`, and end in the Payables queue or the analyst queue.
   - The flow ends at the Payables queue (`payables_queue`). There is no ERP posting.
   - `setCheckRule()` / `resetCheckRules()` change the rules and re-check the Completeness stage of every open invoice (Needs action, Escalated) of the affected supplier types. The status never changes, so a rule change can be reversed.
   - `resetData()` restores the seed data (scripts only).
+  - `AuditEvent` has an `actorType` (agent, human, system), an action, detail, comment, documents and queue moves. `patchInvoice` adds a system queue-move event and resets `statusSince` whenever a status changes, so every action records its queue moves. Comments are required for Override, Put on hold, Escalate and manager Reject / Request info.
+  - Escalations keep a message thread on the case (`thread`, `priority`); re-escalating reuses the same case.
+  - `trail.ts` orders an invoice's trail and computes the summary strip and CSV export. `components/audit/AuditTrail.tsx` renders it.
   - `selectors.ts` holds the derived values: tab counts, PO balance and discount tiers. `insights.ts` holds the pure calculations behind Manager › Insights; months are grouped by invoice date.
 - `src/components/ui/` holds the shared design-guide components. Build new screens from them.
 - `src/components/invoice/` holds the parts of the invoice detail screen.

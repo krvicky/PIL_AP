@@ -3,6 +3,7 @@ import { heroFirst, poBalance } from '../src/store/selectors';
 import { useStore, STAGE_MS } from '../src/store/useStore';
 import { discountWatch, monthStats, poForecast } from '../src/store/insights';
 import { agentVerdict } from '../src/data/verdicts';
+import { invoiceTrail, trailCsv, trailSummary } from '../src/store/trail';
 const s = () => useStore.getState();
 let fails = 0;
 const eq = (label: string, got: unknown, want: unknown) => {
@@ -127,6 +128,64 @@ await new Promise((r) => setTimeout(r, STAGE_MS * 4 + 300));
 const byId = (id: string) => s().invoices.find((i) => i.id === id)!;
 eq('EDI sync -> payables by agents', [byId(ediId).status, byId(ediId).clearedBy, byId(ediId).intakeStep], ['payables_queue', 'agents', 4]);
 eq('Email rate variance -> analyst queue', byId(mailId).status, 'needs_action');
+eq('Sync trail: received, extracted, 4 stages, routed', (() => {
+  const t = invoiceTrail(s().auditEvents, ediId);
+  return [t[0].action, t.some((e) => e.action === 'Extracted invoice fields'), t.filter((e) => e.action.endsWith('finished')).length, t[t.length - 1].toQueue];
+})(), ['Received via EDI', true, 4, 'Payables queue']);
+
+// ---------- Audit trails (fresh seed)
+s().resetData();
+const all = s().invoices;
+eq('Every invoice trail starts with arrival and has queue moves', all.every((i) => {
+  const t = invoiceTrail(s().auditEvents, i.id);
+  return t[0]?.action.startsWith('Received via') && t.some((e) => e.toQueue);
+}), true);
+const heroTrail = invoiceTrail(s().auditEvents, inv('BBF-2026-1184').id);
+eq('Hero trail: started + finished for every stage', ['Completeness check', 'Contract check', '3-way match', 'Pattern watch']
+  .every((st) => heroTrail.some((e) => e.action === `${st} started`) && heroTrail.some((e) => e.action === `${st} finished`)), true);
+eq('Hero trail: contract stage consulted Addendum 2', heroTrail.find((e) => e.action === 'Contract check finished')!.docs!.map((d) => d.id), ['CT-BBF-2025-04', 'AM-BBF-02']);
+eq('Agent actors named by role', [...new Set(heroTrail.filter((e) => e.actorType === 'agent').map((e) => e.actor))].sort(),
+  ['Completeness agent', 'Contract agent', 'Intake agent', 'Matching agent', 'Pattern agent']);
+const csv = trailCsv(heroTrail).split('\n');
+eq('CSV: header + one row per event', [csv[0].startsWith('"Timestamp"'), csv.length], [true, heroTrail.length + 1]);
+
+// ---------- On hold
+const held = all.filter((i) => i.status === 'on_hold');
+eq('Two seeded holds', held.map((i) => i.invoiceNo).sort(), ['LGT-26-5520', 'MFL-26-1187']);
+eq('MFL hold comment + follow-up past due', [inv('MFL-26-1187').hold!.comment, inv('MFL-26-1187').hold!.followUp! < '2026-12-10'],
+  ['Reached out to supplier on 3 Dec, awaiting revised invoice', true]);
+eq('Hero needs-action order unchanged', all.filter((i) => i.status === 'needs_action').sort(heroFirst).slice(0, 4).map((i) => i.invoiceNo),
+  ['KMA-11-2290', 'GIH-26-7715', 'BBF-2026-1184', 'LCM-BK-5528']);
+const heldId = inv('LCM-BK-5528').id;
+s().putOnHold(heldId, 'Awaiting supplier response', '   ');
+eq('Hold without comment does nothing', inv('LCM-BK-5528').status, 'needs_action');
+const c0 = inv('LCM-BK-5528').comments.length;
+s().putOnHold(heldId, 'Awaiting supplier response', 'Asked supplier for the signed BDN', '2026-12-15');
+eq('Hold: status, reason, comment count', [inv('LCM-BK-5528').status, inv('LCM-BK-5528').hold!.reason, inv('LCM-BK-5528').comments.length], ['on_hold', 'Awaiting supplier response', c0 + 1]);
+s().releaseHold(heldId, 'Supplier confirmed, reviewing now');
+const h7Trail = invoiceTrail(s().auditEvents, heldId);
+eq('Release: back to Needs action, moves recorded', [inv('LCM-BK-5528').status, h7Trail.filter((e) => e.fromQueue === 'On hold' || e.toQueue === 'On hold').length], ['needs_action', 2]);
+eq('Hold/release are human events with comments', h7Trail.filter((e) => e.actorType === 'human').map((e) => [e.action, !!e.comment]), [['Put on hold', true], ['Released hold', true]]);
+
+// ---------- Escalation thread
+s().escalate(heldId, '');
+eq('Escalate without message does nothing', inv('LCM-BK-5528').status, 'needs_action');
+s().escalate(heldId, 'Please review the rate variance.', 'high');
+const k = s().cases.find((c) => c.invoiceId === heldId)!;
+eq('Escalate creates case with thread + priority', [inv('LCM-BK-5528').status, k.thread.length, k.priority], ['escalated', 1, 'high']);
+s().managerDecide(k.id, 'reject', '');
+eq('Reject without note does nothing', inv('LCM-BK-5528').status, 'escalated');
+s().managerDecide(k.id, 'request_info', 'Is the BDN signed by the chief engineer?');
+eq('Request info -> Needs action with reply', [inv('LCM-BK-5528').status, s().cases.find((c) => c.id === k.id)!.thread.at(-1)!.text], ['needs_action', 'Is the BDN signed by the chief engineer?']);
+s().escalate(heldId, 'Yes, signed copy attached to the audit trail.');
+const k2 = s().cases.find((c) => c.id === k.id)!;
+eq('Re-escalate reuses the case, thread continues', [s().cases.filter((c) => c.invoiceId === heldId).length, k2.thread.length, k2.decision], [1, 3, undefined]);
+
+// ---------- Comments + summary
+s().addComment(heldId, 'Called the bunker desk.');
+eq('Comment recorded on trail', invoiceTrail(s().auditEvents, heldId).at(-1)!.comment, 'Called the bunker desk.');
+const sum = trailSummary(inv('LCM-BK-5528'), invoiceTrail(s().auditEvents, heldId), '2026-12-10T12:00:00.000Z');
+eq('Summary: agent time > 0, people time > 0, human touches', [sum.agentMs > 0, sum.peopleMs > 0, sum.humanTouches >= 6], [true, true, true]);
 
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
 process.exit(fails ? 1 : 0);

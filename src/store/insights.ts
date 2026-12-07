@@ -3,6 +3,7 @@
  * suppliers, contracts and POs, so the dashboard always agrees with the seed and the hero invoices.
  * Months are grouped by invoice date.
  */
+import { isOpen } from '../data/agents';
 import { EXCEPTION_CATEGORIES, exceptionCategory, stageOutcome } from '../data/checks';
 import { TODAY, TODAY_ISO, addDays, daysBetween } from '../data/clock';
 import { supplierTypeLabel } from '../data/suppliers';
@@ -104,7 +105,7 @@ export function splitRows(cur: Map<string, number>, prev: Map<string, number> | 
 
 /** Open exceptions now, by age since receipt. */
 export function exceptionAgeing(input: InsightsInput) {
-  const open = input.invoices.filter((i) => i.status === 'needs_action' || i.status === 'escalated');
+  const open = input.invoices.filter((i) => isOpen(i.status));
   const buckets = [
     { label: '0–2 days', min: 0, max: 2 },
     { label: '3–7 days', min: 3, max: 7 },
@@ -147,7 +148,7 @@ export function poForecast(input: InsightsInput) {
     const monthsLeft = burn > 0 ? remaining / burn : Infinity;
     const runOut = new Date(TODAY.getTime() + monthsLeft * 30 * 86_400_000);
     const pending = sum(input.invoices
-      .filter((i) => i.poId === po.id && (i.status === 'needs_action' || i.status === 'escalated' || i.status === 'processing'))
+      .filter((i) => i.poId === po.id && (isOpen(i.status) || i.status === 'processing'))
       .map((i) => i.amount));
     return { po, burn, remaining, monthsLeft, runOut, pending, exceeded: pending > remaining };
   }).sort((a, b) => Number(b.exceeded) - Number(a.exceeded) || a.monthsLeft - b.monthsLeft);

@@ -1,27 +1,26 @@
 import { FileText } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { AgentChip } from '../../components/agent/Agent';
+import { AuditTrail } from '../../components/audit/AuditTrail';
 import { DocLink } from '../../components/documents/DocumentModal';
+import { AgeCell } from '../../components/ui/AgeCell';
 import { DataTable, Modal, PageHeader, SourceBadge } from '../../components/ui';
-import { TODAY_ISO } from '../../data/clock';
+import { appNow, TODAY_ISO } from '../../data/clock';
 import { agentVerdict } from '../../data/verdicts';
 import { fmtDate, fmtDateTime, fmtMoney } from '../../format';
 import { clearedByLabel, isOpenPayable } from '../../store/selectors';
 import { useStore } from '../../store/useStore';
-import type { Invoice } from '../../types';
 
 /** Read-only end of the flow: everything cleared and waiting for payment, with who or what cleared it. */
 export function Payables() {
-  const { invoices, suppliers, auditEvents } = useStore();
-  const [selected, setSelected] = useState<Invoice | null>(null);
+  const { invoices, suppliers } = useStore();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = invoices.find((i) => i.id === selectedId) ?? null;
   const rows = useMemo(
     () => invoices.filter(isOpenPayable).sort((a, b) => a.dueDate.localeCompare(b.dueDate) || (b.clearedAt ?? '').localeCompare(a.clearedAt ?? '')),
     [invoices],
   );
   const total = rows.reduce((a, i) => a + i.amount, 0);
-  const trail = selected
-    ? auditEvents.filter((e) => e.invoiceId === selected.id).sort((a, b) => a.at.localeCompare(b.at))
-    : [];
   const supplierName = (id: string) => suppliers.find((s) => s.id === id)?.name;
 
   return (
@@ -33,7 +32,7 @@ export function Payables() {
       <DataTable
         rows={rows}
         rowKey={(r) => r.id}
-        onRowClick={setSelected}
+        onRowClick={(r) => setSelectedId(r.id)}
         empty="Nothing waiting for payment."
         columns={[
           { key: 'no', header: 'Invoice no', render: (r) => <span className="id-text">{r.invoiceNo}</span> },
@@ -54,10 +53,11 @@ export function Payables() {
               : <span className="text-sm">{clearedByLabel(r)}</span>),
           },
           { key: 'at', header: 'Cleared at', className: 'whitespace-nowrap', render: (r) => (r.clearedAt ? fmtDateTime(r.clearedAt) : '—') },
+          { key: 'q', header: 'In this queue', className: 'whitespace-nowrap', render: (r) => <AgeCell ms={new Date(appNow()).getTime() - new Date(r.statusSince ?? r.receivedAt).getTime()} /> },
         ]}
       />
 
-      <Modal open={!!selected} onClose={() => setSelected(null)} width={680}
+      <Modal open={!!selected} onClose={() => setSelectedId(null)} width={900}
         title={selected ? `Audit trail · ${selected.invoiceNo}` : ''}>
         {selected && (
           <div>
@@ -68,19 +68,7 @@ export function Payables() {
               </div>
               <DocLink doc={{ kind: 'invoice', id: selected.id }}><FileText size={13} /> View invoice</DocLink>
             </div>
-            <ol className="relative ml-2 border-l-2 border-ta-grey-150">
-              {trail.map((e) => (
-                <li key={e.id} className="mb-3 ml-5 last:mb-0">
-                  <span className={`absolute -left-[6px] mt-1.5 h-2.5 w-2.5 rounded-full ${e.kind === 'agent' ? 'bg-ta-orange' : 'bg-ta-charcoal'}`} />
-                  <div className="flex items-center gap-2 text-caption text-ta-grey-700">
-                    {fmtDateTime(e.at)}
-                    {e.kind === 'agent' ? <AgentChip>{e.actor.replace('Agent: ', '')}</AgentChip> : <span className="font-medium text-black">{e.actor}</span>}
-                  </div>
-                  <div className="text-sm">{e.message}</div>
-                </li>
-              ))}
-              {trail.length === 0 && <li className="ml-5 text-sm text-ta-grey-700">No events recorded.</li>}
-            </ol>
+            <AuditTrail invoice={selected} />
           </div>
         )}
       </Modal>

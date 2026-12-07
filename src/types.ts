@@ -121,6 +121,7 @@ export type InvoiceStatus =
   | 'processing'
   | 'needs_action'
   | 'payables_queue'
+  | 'on_hold'
   | 'escalated'
   | 'sent_back'
   | 'rejected';
@@ -199,7 +200,11 @@ export interface Invoice {
   comments: InvoiceComment[];
   /** Header fields not printed on the invoice, and the document the agents took them from. */
   fieldSources?: Partial<Record<CorrectableField | 'port', string>>;
-  /** Scripted demo invoice number (1–7). Pinned to the top of queues. */
+  /** When the invoice entered its current queue. */
+  statusSince?: string;
+  /** Set while the invoice is on hold. */
+  hold?: InvoiceHold;
+  /** Scripted hero invoice number (1–7). Pinned to the top of queues. */
   hero?: number;
   clearedBy?: 'agents' | 'analyst' | 'manager';
   /** 'Agents' or the person who cleared it to the Payables queue. */
@@ -226,6 +231,24 @@ export interface Invoice {
 export type CorrectableField =
   | 'poId' | 'contractId' | 'vessel' | 'voyage' | 'serviceDate' | 'supplierTaxId' | 'currency' | 'bankDetails' | 'serviceConfirmationRef';
 
+export type HoldReason = 'Awaiting supplier response' | 'Awaiting internal clarification' | 'Awaiting document' | 'Other';
+export interface InvoiceHold {
+  reason: HoldReason;
+  comment: string;
+  since: string;
+  followUp?: string;
+  by: string;
+}
+
+/** A message between analyst and manager on an escalated case. */
+export interface CaseMessage {
+  id: string;
+  at: string;
+  by: string;
+  role: 'analyst' | 'manager';
+  text: string;
+}
+
 export interface SimilarCase {
   id: string;
   scope: 'same' | 'other';
@@ -248,15 +271,33 @@ export interface Case {
   similarCases: SimilarCase[];
   recommendation: { action: CaseDecision; rationale: string };
   decision?: { outcome: CaseDecision; note: string; at: string; by: string };
+  priority: 'normal' | 'high';
+  /** Analyst ↔ manager messages, oldest first. */
+  thread: CaseMessage[];
 }
 
+export type ActorType = 'agent' | 'human' | 'system';
+/** The queues an invoice can sit in. "With agents" is the time the agents are checking it. */
+export type QueueName = 'With agents' | 'Needs action' | 'On hold' | 'Escalated' | 'Payables queue' | 'Sent back' | 'Rejected';
+
+/** One line of an invoice's audit trail. */
 export interface AuditEvent {
   id: string;
   at: string;
-  actor: string;
-  kind: 'agent' | 'human';
   invoiceId?: string;
-  message: string;
+  actorType: ActorType;
+  /** Agent role ("Contract agent"), person name, or "System". */
+  actor: string;
+  /** Short action, e.g. "Contract check finished". */
+  action: string;
+  /** Plain-English detail. */
+  detail?: string;
+  /** A person's comment attached to this action. */
+  comment?: string;
+  /** Documents consulted or referenced. */
+  docs?: DocRef[];
+  fromQueue?: QueueName;
+  toQueue?: QueueName;
 }
 
 export interface Connector {

@@ -18,6 +18,7 @@ export function Chip({ children, className }: { children: ReactNode; className?:
 export const STATUS_DOT: Record<InvoiceStatus, string> = {
   payables_queue: 'bg-ta-green',
   needs_action: 'bg-ta-yellow',
+  on_hold: 'bg-ta-grey-500',
   processing: 'bg-ta-orange',
   escalated: 'bg-ta-orange-deep',
   rejected: 'bg-ta-orange-deep',

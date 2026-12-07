@@ -10,7 +10,7 @@ export interface Column<T> {
 }
 
 /** Guide §4.6 table: charcoal header, #D9D9D9 dividers, #FEF5EC hover, optional zebra. */
-export function DataTable<T>({ columns, rows, rowKey, onRowClick, zebra, keyTable, empty = 'Nothing here.', expanded }: {
+export function DataTable<T>({ columns, rows, rowKey, onRowClick, zebra, keyTable, empty = 'Nothing here.', expanded, rowClassName }: {
   columns: Column<T>[];
   rows: T[];
   rowKey: (row: T) => string;
@@ -21,6 +21,8 @@ export function DataTable<T>({ columns, rows, rowKey, onRowClick, zebra, keyTabl
   empty?: ReactNode;
   /** Optional expanded content rendered under a row. */
   expanded?: (row: T) => ReactNode | null;
+  /** Extra classes for a row (e.g. a left border marker). */
+  rowClassName?: (row: T) => string | undefined;
 }) {
   const alignCls = (a?: Column<T>['align']) => (a === 'right' ? 'text-right whitespace-nowrap' : a === 'center' ? 'text-center' : 'text-left');
   return (
@@ -51,6 +53,7 @@ export function DataTable<T>({ columns, rows, rowKey, onRowClick, zebra, keyTabl
                     'border-t border-ta-grey-150 transition-colors hover:bg-ta-tint-2',
                     zebra && i % 2 === 1 ? 'bg-ta-grey-50' : 'bg-white',
                     onRowClick && 'cursor-pointer',
+                    rowClassName?.(r),
                   )}
                 >
                   {columns.map((c) => (

@@ -1,5 +1,6 @@
 import { RotateCcw } from 'lucide-react';
 import { Button, PageHeader, Panel } from '../../components/ui';
+import { isOpen } from '../../data/agents';
 import { RULE_COLUMNS, RULE_FIELDS, type RuleField } from '../../data/checkRules';
 import { fmtDateTime } from '../../format';
 import { useStore } from '../../store/useStore';
@@ -13,7 +14,7 @@ export function Rules() {
   const announce = (n: number) => toast(`Rules updated. ${n} open invoice${n === 1 ? '' : 's'} re-checked.`);
 
   const openCount = (type: SupplierType) => invoices.filter((i) =>
-    (i.status === 'needs_action' || i.status === 'escalated') && suppliers.find((s) => s.id === i.supplierId)?.type === type).length;
+    isOpen(i.status) && suppliers.find((s) => s.id === i.supplierId)?.type === type).length;
   const toggle = (type: SupplierType, field: RuleField) => announce(setCheckRule(type, field, !checkRules[type][field]));
 
   return (

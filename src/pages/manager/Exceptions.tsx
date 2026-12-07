@@ -34,7 +34,16 @@ export function Exceptions() {
         columns={[
           { key: 'id', header: 'Case', render: (r) => <span className="id-text">{r.id}</span> },
           { key: 'cat', header: 'Category', render: (r) => <Chip>{r.category}</Chip> },
-          { key: 'head', header: 'Headline reason', className: 'max-w-[420px]', render: (r) => r.headline },
+          { key: 'head', header: 'Headline reason', className: 'max-w-[420px]', render: (r) => {
+            const note = [...r.thread].reverse().find((m) => m.role === 'analyst');
+            return (
+              <>
+                {r.priority === 'high' && <span className="mr-1.5 inline-block align-middle"><Chip><Dot className="bg-ta-orange-deep" />High priority</Chip></span>}
+                {r.headline}
+                {note && <div className="mt-0.5 truncate text-caption text-ta-grey-700" title={note.text}>{note.by}: “{note.text}”</div>}
+              </>
+            );
+          } },
           { key: 'amt', header: 'Amount', align: 'right', render: (r) => { const i = invoices.find((x) => x.id === r.invoiceId); return i ? fmtMoney(i.amount, i.currency, 2) : '—'; } },
           { key: 'sup', header: 'Supplier', render: (r) => { const i = invoices.find((x) => x.id === r.invoiceId); return suppliers.find((s) => s.id === i?.supplierId)?.name; } },
           { key: 'by', header: 'Escalated by', render: (r) => <>{r.escalatedBy}<div className="text-caption text-ta-grey-700">{fmtDateTime(r.escalatedAt)}</div></> },

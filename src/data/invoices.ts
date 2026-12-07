@@ -1,5 +1,5 @@
 import type {
-  AgentVerdict, GoodsReceipt, Invoice, InvoiceLine, InvoiceSourceType, InvoiceStatus, Port, PurchaseOrder, SuggestedAction, Supplier,
+  AgentVerdict, GoodsReceipt, InvoiceHold, Invoice, InvoiceLine, InvoiceSourceType, InvoiceStatus, Port, PurchaseOrder, SuggestedAction, Supplier,
 } from '../types';
 import {
   assembleChecks, buildLaterChecks, CHECK_STAGES, completenessChecks, outcomesKey, RECEIPT_DOC_TYPE, stageOutcome, type CheckOverrides,
@@ -51,6 +51,8 @@ export interface InvoiceSpec {
   closedAt?: string;
   paidOn?: string;
   comment?: { by: string; text: string; at: string };
+  /** Seeded hold (status must be 'on_hold'). */
+  hold?: InvoiceHold;
   /** History: a completeness failure that an analyst overrode with this comment; later stages then ran. */
   overridden?: string;
 }
@@ -154,8 +156,9 @@ export function buildInvoice(s: InvoiceSpec, ctx: BuildContext, seq: number): { 
     checks,
     deferredChecks: deferred,
     suggestedAction: s.suggest ?? PASS_SUGGEST,
-    comments: s.comment ? [s.comment] : [],
     hero: s.hero,
+    hold: s.hold,
+    comments: s.hold ? [{ at: s.hold.since, by: s.hold.by, text: s.hold.comment }] : s.comment ? [s.comment] : [],
     clearedBy: s.clearedBy ?? (s.status === 'payables_queue' && allPass ? 'agents' : undefined),
     clearedByName: s.clearedByName ?? (s.clearedBy ? undefined : s.status === 'payables_queue' && allPass ? 'Agents' : undefined),
     // Agents clear a clean invoice a few minutes after it arrives.
@@ -249,7 +252,8 @@ export const backgroundSpecs: InvoiceSpec[] = [
       'p-dup': ['fail', 'Same amount, PO and voyage as YSD-26-2201, already paid on 18 Nov.'],
     },
     suggest: { action: 'escalate', rationale: 'Likely duplicate. Block payment and confirm with the depot.' } },
-  { no: 'MFL-26-1187', sup: 'SUP-07', po: '4500012117', src: 'EDI', status: 'needs_action', vessel: VESSELS.straitsRunner, voyage: 'SR522N', port: 'Port Klang', recv: '2026-12-03T12:30:00',
+  { no: 'MFL-26-1187', sup: 'SUP-07', po: '4500012117', src: 'EDI', status: 'on_hold',
+    hold: { reason: 'Awaiting supplier response', comment: 'Reached out to supplier on 3 Dec, awaiting revised invoice', since: '2026-12-03T15:10:00', followUp: '2026-12-08', by: 'Priya Nair' }, vessel: VESSELS.straitsRunner, voyage: 'SR522N', port: 'Port Klang', recv: '2026-12-03T12:30:00',
     lines: [['Slot Port Klang – Singapore (40ft)', 200, 'FEU', 230]],
     checks: {
       'k-discount': ['fail', 'Volume passed 5,000 units on 14 Oct. The 4% tier discount (USD 1,840) was not applied.'],
@@ -262,7 +266,8 @@ export const backgroundSpecs: InvoiceSpec[] = [
       'm-balance': ['review', 'Only USD 7,500 is left on 4500012118; about 5 more calls can be billed.'],
     },
     suggest: { action: 'escalate', rationale: 'Possible bank-detail fraud. Hold payment and escalate.' } },
-  { no: 'LGT-26-5520', sup: 'SUP-01', po: '4500012111', src: 'EDI', status: 'needs_action', vessel: VESSELS.seaMeridian, voyage: 'SM042W', port: 'Singapore', recv: '2026-12-04T05:20:00',
+  { no: 'LGT-26-5520', sup: 'SUP-01', po: '4500012111', src: 'EDI', status: 'on_hold',
+    hold: { reason: 'Awaiting internal clarification', comment: 'Asked Procurement to confirm TRA-1011 covers voyage SM042W', since: '2026-12-05T10:30:00', followUp: '2026-12-12', by: 'Priya Nair' }, vessel: VESSELS.seaMeridian, voyage: 'SM042W', port: 'Singapore', recv: '2026-12-04T05:20:00',
     lines: [['Discharge / load (20ft)', 300, 'move', 82], ['Discharge / load (40ft)', 280, 'move', 126]],
     checks: {
       'k-rates': ['review', '40ft move billed at USD 126 instead of USD 118. A peak-season approval (TRA-1011) covers this until 31 Dec.'],

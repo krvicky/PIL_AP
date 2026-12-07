@@ -4,7 +4,11 @@ export const backgroundCases: Case[] = [
   {
     id: 'CASE-301', invoiceId: 'inv-gcs-26-0912', category: 'Rate variance',
     headline: 'Agency fee billed at expired temporary rate (USD 1,600 vs 1,450)',
-    escalatedBy: 'Priya Nair (AP Analyst)', escalatedAt: '2026-12-02T16:05:00',
+    escalatedBy: 'Priya Nair (AP Analyst)', escalatedAt: '2026-12-02T16:05:00', priority: 'normal',
+    thread: [{
+      id: 'MSG-301-1', at: '2026-12-02T16:05:00', by: 'Priya Nair', role: 'analyst',
+      text: 'Usual case for this supplier: Gulf Crescent billed the expired peak rate again. Please review the rate variance and confirm we reject and ask for USD 1,450.00.',
+    }],
     narrative: [
       'Gulf Crescent billed the Jebel Ali call for MV Jade Horizon (JH091W) at USD 1,600.',
       'The contract rate is USD 1,450. A temporary USD 1,600 rate was approved by email for Aug–Oct 2026 only.',
@@ -19,7 +23,7 @@ export const backgroundCases: Case[] = [
   {
     id: 'CASE-302', invoiceId: 'inv-smf-26-7745', category: 'PO exhausted',
     headline: 'Bunker invoice exceeds remaining PO balance by USD 31,750',
-    escalatedBy: 'Agent: 3-way match', escalatedAt: '2026-12-03T17:10:00',
+    escalatedBy: 'Matching agent', escalatedAt: '2026-12-03T17:10:00', priority: 'normal', thread: [],
     narrative: [
       '900 MT VLSFO delivered to MV Orient Lumen (OL208W) in Singapore; the bunker delivery note confirms the quantity.',
       'Rates match the contract. The invoice is USD 551,750, but only USD 520,000 is left on 4500012114.',
@@ -34,7 +38,7 @@ export const backgroundCases: Case[] = [
   {
     id: 'CASE-303', invoiceId: 'inv-ysd-26-2210', category: 'Possible duplicate',
     headline: 'Same amount, PO and voyage as an invoice paid on 18 Nov',
-    escalatedBy: 'Agent: Pattern watch', escalatedAt: '2026-12-01T03:00:00',
+    escalatedBy: 'Pattern agent', escalatedAt: '2026-12-01T03:00:00', priority: 'normal', thread: [],
     narrative: [
       'Yellow Sea Container Depot sent YSD-26-2210 for voyage OL207E: 240 lifts and 60 washes, USD 7,800.',
       'YSD-26-2201 for the same voyage, quantities and amount was paid on 18 Nov.',

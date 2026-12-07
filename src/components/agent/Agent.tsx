@@ -73,3 +73,12 @@ export function AgentLegend() {
     </span>
   );
 }
+
+/** Timeline marker for an agent entry (mint with the robot glyph). */
+export function AgentMarker() {
+  return (
+    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-ta-agent bg-ta-agent">
+      <AgentGlyph size={13} />
+    </span>
+  );
+}

@@ -12,3 +12,4 @@ export * from './ProgressBar';
 export * from './Tabs';
 export * from './Form';
 export * from './Toast';
+export * from './AgeCell';

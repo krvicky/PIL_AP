@@ -1,17 +1,25 @@
-import { ArrowUpRight, CheckCircle2, CornerUpLeft, SkipForward } from 'lucide-react';
+import clsx from 'clsx';
+import { ArrowUpRight, CheckCircle2, CornerUpLeft, PauseCircle, PlayCircle, SkipForward } from 'lucide-react';
 import { useState } from 'react';
+import { ESCALATION_CHIPS, HOLD_REASONS } from '../../data/agents';
+import { TODAY_ISO } from '../../data/clock';
 import { missingFields } from '../../data/checks';
+import { fmtDate } from '../../format';
 import { clearedByLabel, statusLabel } from '../../store/selectors';
 import { useStore } from '../../store/useStore';
-import type { CorrectableField, Invoice, SuggestedActionType } from '../../types';
+import type { Case, CorrectableField, HoldReason, Invoice, SuggestedActionType } from '../../types';
 import { AgentCard } from '../agent/Agent';
-import { Button, Field, Input, Modal, TextArea } from '../ui';
+import { Button, Field, Input, Modal, Select, TextArea } from '../ui';
 
-type NoteAction = Exclude<SuggestedActionType, 'approve'>;
-const NOTE_CFG: Record<NoteAction, { title: string; label: string; required: boolean; confirm: string }> = {
+/** Everything an analyst can do from the invoice detail. */
+export type ActionKey = SuggestedActionType | 'hold' | 'release';
+
+const NOTE_CFG: Record<Exclude<ActionKey, 'approve'>, { title: string; label: string; required: boolean; confirm: string }> = {
   send_back: { title: 'Send back to supplier', label: 'Message to supplier', required: true, confirm: 'Send back' },
   override: { title: 'Override and continue', label: 'Why are you overriding?', required: true, confirm: 'Override and continue' },
-  escalate: { title: 'Escalate to manager', label: 'Note for the manager', required: false, confirm: 'Escalate' },
+  escalate: { title: 'Escalate to manager', label: 'Message to the manager', required: true, confirm: 'Escalate' },
+  hold: { title: 'Put on hold', label: 'Comment', required: true, confirm: 'Put on hold' },
+  release: { title: 'Release hold', label: 'Comment (optional)', required: false, confirm: 'Release to Needs action' },
 };
 export const ACTION_LABEL: Record<SuggestedActionType, string> = {
   approve: 'Approve to Payables queue',
@@ -23,19 +31,25 @@ const DRAFT_LABEL = { email: 'Drafted email', credit_note: 'Drafted credit note 
 
 export const isActionable = (inv: Invoice) => inv.status === 'needs_action';
 
-/** Owns the review/edit modal so both the agent card and the action bar can trigger actions. */
+/** Owns the review/edit dialogs so the agent card, the action bar and the reply note can trigger actions. */
 export function useInvoiceActions(invoice: Invoice) {
-  const { approveToPayables, sendBackToSupplier, overrideAndContinue, escalate } = useStore();
-  const [pending, setPending] = useState<SuggestedActionType | null>(null);
+  const { approveToPayables, sendBackToSupplier, overrideAndContinue, escalate, putOnHold, releaseHold } = useStore();
+  const [pending, setPending] = useState<ActionKey | null>(null);
   const [note, setNote] = useState('');
   const [fields, setFields] = useState<Partial<Record<CorrectableField, string>>>({});
+  const [reason, setReason] = useState<HoldReason>(HOLD_REASONS[0]);
+  const [followUp, setFollowUp] = useState('');
+  const [priority, setPriority] = useState<Case['priority']>('normal');
   const [tried, setTried] = useState(false);
   const missing = missingFields(invoice.checks.completeness);
 
-  /** Open the modal, prefilled, so the user can review or edit before confirming. */
-  const open = (a: SuggestedActionType, prefill = '') => {
+  /** Open a dialog, prefilled, so the user can review or edit before confirming. */
+  const open = (a: ActionKey, prefill = '') => {
     setNote(prefill);
     setFields({});
+    setReason(HOLD_REASONS[0]);
+    setFollowUp('');
+    setPriority('normal');
     setTried(false);
     setPending(a);
   };
@@ -43,7 +57,7 @@ export function useInvoiceActions(invoice: Invoice) {
   const runNow = (a: SuggestedActionType, text: string) => {
     if (a === 'approve') approveToPayables(invoice.id);
     else if (a === 'send_back') sendBackToSupplier(invoice.id, text);
-    else if (a === 'escalate') escalate(invoice.id, text);
+    else if (a === 'escalate') open('escalate', text); // the manager message is the analyst's own words
     else open(a, ''); // override always needs the analyst's own comment
   };
   const cfg = pending && pending !== 'approve' ? NOTE_CFG[pending] : null;
@@ -54,9 +68,12 @@ export function useInvoiceActions(invoice: Invoice) {
     else if (!pending || (cfg!.required && !note.trim())) return;
     else if (pending === 'send_back') sendBackToSupplier(invoice.id, note.trim());
     else if (pending === 'override') overrideAndContinue(invoice.id, note.trim(), fields);
-    else if (pending === 'escalate') escalate(invoice.id, note.trim());
+    else if (pending === 'escalate') escalate(invoice.id, note.trim(), priority);
+    else if (pending === 'hold') putOnHold(invoice.id, reason, note.trim(), followUp || undefined);
+    else if (pending === 'release') releaseHold(invoice.id, note.trim());
     close();
   };
+  const addChip = (chip: string) => setNote((n) => (n.trim() ? `${n.trim()} ${chip}.` : `${chip}.`));
 
   const modal = (
     <Modal open={!!pending} onClose={close} title={pending === 'approve' ? ACTION_LABEL.approve : cfg?.title ?? ''}
@@ -76,9 +93,47 @@ export function useInvoiceActions(invoice: Invoice) {
               ))}
             </div>
           )}
+          {pending === 'hold' && (
+            <div className="grid grid-cols-2 gap-x-4">
+              <Field label="Reason" required>
+                <Select value={reason} onChange={(e) => setReason(e.target.value as HoldReason)}>
+                  {HOLD_REASONS.map((r) => <option key={r}>{r}</option>)}
+                </Select>
+              </Field>
+              <Field label="Follow-up date" hint="Optional">
+                <Input type="date" min={TODAY_ISO} value={followUp} onChange={(e) => setFollowUp(e.target.value)} />
+              </Field>
+            </div>
+          )}
+          {pending === 'escalate' && (
+            <div className="mb-3">
+              <div className="mb-1.5 text-sm font-medium">Quick fill</div>
+              <div className="flex flex-wrap gap-1.5">
+                {ESCALATION_CHIPS.map((c) => (
+                  <button key={c} type="button" onClick={() => addChip(c)}
+                    className="rounded-full border border-ta-grey-200 bg-white px-2.5 py-1 text-sm hover:border-ta-orange hover:bg-ta-tint-2">
+                    {c}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <Field label={cfg?.label ?? ''} required={cfg?.required} error={tried && cfg?.required && !note.trim() ? 'A comment is required.' : undefined}>
             <TextArea rows={pending === 'send_back' ? 9 : 3} value={note} onChange={(e) => setNote(e.target.value)} autoFocus />
           </Field>
+          {pending === 'escalate' && (
+            <div className="flex items-center gap-3 text-sm">
+              <span className="font-medium">Priority</span>
+              <div className="inline-flex overflow-hidden rounded-bar border border-ta-grey-200">
+                {(['normal', 'high'] as const).map((p) => (
+                  <button key={p} type="button" onClick={() => setPriority(p)}
+                    className={clsx('px-3 py-1 capitalize', priority === p ? 'bg-ta-orange font-medium text-white' : 'bg-white text-ta-charcoal hover:bg-ta-grey-100')}>
+                    {p}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </>
       )}
     </Modal>
@@ -98,7 +153,7 @@ export function SuggestedActionCard({ invoice, onConfirm, onEdit }: {
       title={s.draft ? DRAFT_LABEL[s.draft.kind] : 'Agent recommendation'}
       onConfirm={actionable ? () => onConfirm(s.action, text) : undefined}
       onEdit={actionable && s.action !== 'approve' ? () => onEdit(s.action, text) : undefined}
-      confirmLabel={s.action === 'override' ? 'Confirm and add comment' : `Confirm: ${ACTION_LABEL[s.action].toLowerCase()}`}
+      confirmLabel={s.action === 'override' ? 'Confirm and add comment' : s.action === 'escalate' ? 'Confirm and write to manager' : `Confirm: ${ACTION_LABEL[s.action].toLowerCase()}`}
     >
       <div className="font-semibold">{ACTION_LABEL[s.action]}</div>
       <p className="text-base">{s.rationale}</p>
@@ -114,7 +169,19 @@ export function SuggestedActionCard({ invoice, onConfirm, onEdit }: {
   );
 }
 
-export function ActionBar({ invoice, onAction }: { invoice: Invoice; onAction: (a: SuggestedActionType) => void }) {
+export function ActionBar({ invoice, onAction }: { invoice: Invoice; onAction: (a: ActionKey) => void }) {
+  if (invoice.status === 'on_hold' && invoice.hold) {
+    const overdue = invoice.hold.followUp && invoice.hold.followUp < TODAY_ISO;
+    return (
+      <div className="flex items-center justify-between gap-3 border-t border-ta-grey-200 bg-white py-3">
+        <div className="text-sm text-ta-grey-700">
+          <span className="font-medium text-black">On hold</span> · {invoice.hold.reason} · since {fmtDate(invoice.hold.since)}
+          {invoice.hold.followUp && <> · follow up <span className={overdue ? 'font-semibold text-ta-orange-deep' : ''}>{fmtDate(invoice.hold.followUp)}{overdue ? ' (overdue)' : ''}</span></>}
+        </div>
+        <Button onClick={() => onAction('release')}><PlayCircle size={16} /> Release hold</Button>
+      </div>
+    );
+  }
   if (!isActionable(invoice)) {
     const note = invoice.status === 'payables_queue'
       ? `Cleared by ${clearedByLabel(invoice)}.`
@@ -127,10 +194,11 @@ export function ActionBar({ invoice, onAction }: { invoice: Invoice; onAction: (
   }
   return (
     <div className="flex flex-wrap gap-2 border-t border-ta-grey-200 bg-white py-3">
-      <Button onClick={() => onAction('approve')}><CheckCircle2 size={16} /> {ACTION_LABEL.approve}</Button>
+      <Button onClick={() => onAction('approve')}><CheckCircle2 size={16} /> Approve</Button>
       <Button variant="secondary" onClick={() => onAction('send_back')}><CornerUpLeft size={16} /> Send back</Button>
       <Button variant="secondary" onClick={() => onAction('override')}><SkipForward size={16} /> Override</Button>
-      <Button variant="ghost" onClick={() => onAction('escalate')}><ArrowUpRight size={16} /> Escalate to manager</Button>
+      <Button variant="secondary" onClick={() => onAction('hold')}><PauseCircle size={16} /> Put on hold</Button>
+      <Button variant="ghost" onClick={() => onAction('escalate')}><ArrowUpRight size={16} /> Escalate</Button>
     </div>
   );
 }

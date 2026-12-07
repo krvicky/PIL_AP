@@ -297,7 +297,7 @@ export const heroCases: Case[] = [
   {
     id: 'CASE-501', invoiceId: 'inv-eac-mr-3391', category: 'PO limit exceeded',
     headline: 'Blanket PO 4500011540 would be USD 9,600.00 over its USD 500,000.00 limit',
-    escalatedBy: 'Agent: 3-way match', escalatedAt: '2026-11-28T11:55:00',
+    escalatedBy: 'Matching agent', escalatedAt: '2026-11-28T11:55:00', priority: 'normal', thread: [],
     narrative: [
       `${SUPPLIER_NAMES['SUP-H5']} billed USD 31,400.00 for 86 container repairs and 190 cleanings at Mombasa.`,
       'The Depot Repair Completion report confirms all the work, and the rates match contract CT-EAC-2026-01.',
@@ -326,7 +326,7 @@ export const heroCases: Case[] = [
   {
     id: 'CASE-502', invoiceId: 'inv-soa-qd-0917', category: 'Unusual pattern',
     headline: 'About 5× the usual amount, from an unrecognised sender domain, off-cycle',
-    escalatedBy: 'Agent: Pattern watch', escalatedAt: '2026-12-09T14:20:00',
+    escalatedBy: 'Pattern agent', escalatedAt: '2026-12-09T14:20:00', priority: 'normal', thread: [],
     narrative: [
       `${SUPPLIER_NAMES['SUP-H6']} invoiced USD 46,800.00 as a lump sum for port agency and husbandry for ${VESSELS.pacificHorizon} (0175E) at Qingdao.`,
       'That is about 5× the supplier’s 12-month average of USD 9,200.00.',

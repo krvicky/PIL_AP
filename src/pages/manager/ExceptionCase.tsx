@@ -2,17 +2,18 @@ import { ArrowLeft } from 'lucide-react';
 import { AgentBanner, AgentCard } from '../../components/agent/Agent';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { AuditTrail } from '../../components/audit/AuditTrail';
 import { DocLink } from '../../components/documents/DocumentModal';
 import { ContractDocument, PurchaseOrderDocument, ReceiptDocument } from '../../components/documents/Documents';
 import { InvoiceImage } from '../../components/invoice/InvoiceImage';
 import { PoBalance } from '../../components/invoice/ThreeWayMatch';
-import { Button, Field, HeaderBar, OutcomeChip, PageHeader, Panel, Tabs, TextArea } from '../../components/ui';
+import { Button, Chip, Dot, Field, HeaderBar, OutcomeChip, PageHeader, Panel, Tabs, TextArea } from '../../components/ui';
 import { CHECK_STAGES, stageLabel, stageOutcome } from '../../data/checks';
 import { fmtDate, fmtDateTime, fmtMoney } from '../../format';
 import { useStore } from '../../store/useStore';
 import type { Case, CaseDecision } from '../../types';
 
-type DocTab = 'invoice' | 'po' | 'grn' | 'contract';
+type DocTab = 'invoice' | 'po' | 'grn' | 'contract' | 'audit';
 const DECISION_LABEL: Record<CaseDecision, string> = { approve: 'Approve', reject: 'Reject', request_info: 'Request info' };
 
 export function ExceptionCase() {
@@ -23,9 +24,19 @@ export function ExceptionCase() {
 }
 
 function CaseView({ c }: { c: Case }) {
-  const { invoices, suppliers, purchaseOrders, goodsReceipts, contracts, managerDecide } = useStore();
+  const { invoices, suppliers, purchaseOrders, goodsReceipts, contracts, managerDecide, replyToCase } = useStore();
   const [tab, setTab] = useState<DocTab>('invoice');
   const [note, setNote] = useState('');
+  const [noteError, setNoteError] = useState(false);
+  const [reply, setReply] = useState('');
+  const analystNote = [...c.thread].reverse().find((m) => m.role === 'analyst');
+  const decide = (outcome: CaseDecision) => {
+    // A note is required to reject or to ask for more information.
+    if ((outcome === 'reject' || outcome === 'request_info') && !note.trim()) { setNoteError(true); return; }
+    setNoteError(false);
+    managerDecide(c.id, outcome, note);
+    setNote('');
+  };
   const invoice = invoices.find((i) => i.id === c.invoiceId);
   const supplier = suppliers.find((s) => s.id === invoice?.supplierId);
   const po = purchaseOrders.find((p) => p.id === invoice?.poId);
@@ -41,11 +52,20 @@ function CaseView({ c }: { c: Case }) {
       />
       <div className="grid grid-cols-12 gap-6">
         <div className="col-span-8 space-y-5">
+          {analystNote && (
+            <div className="rounded-card border border-ta-yellow bg-ta-hitl px-4 py-3">
+              <div className="flex items-center gap-2 text-caption text-ta-grey-700">
+                <span className="font-medium text-black">Note from {analystNote.by}</span> · {fmtDateTime(analystNote.at)}
+                {c.priority === 'high' && <Chip><Dot className="bg-ta-orange-deep" />High priority</Chip>}
+              </div>
+              <p className="mt-1 text-md">“{analystNote.text}”</p>
+            </div>
+          )}
           <AgentBanner headline={c.headline} narration={c.narrative} evidence={invoice?.verdict?.evidence} />
 
           <div>
             <Tabs<DocTab>
-              tabs={[{ key: 'invoice', label: 'Invoice' }, { key: 'po', label: 'PO' }, { key: 'grn', label: 'GRN', count: grns.length }, { key: 'contract', label: 'Contract' }]}
+              tabs={[{ key: 'invoice', label: 'Invoice' }, { key: 'po', label: 'PO' }, { key: 'grn', label: 'GRN', count: grns.length }, { key: 'contract', label: 'Contract' }, { key: 'audit', label: 'Audit trail' }]}
               active={tab}
               onChange={setTab}
             />
@@ -74,6 +94,7 @@ function CaseView({ c }: { c: Case }) {
                   ? <div className="max-h-[460px] space-y-3 overflow-y-auto rounded-card bg-ta-grey-100 p-3">{grns.map((g) => <ReceiptDocument key={g.id} grn={g} supplier={supplier} />)}</div>
                   : <p className="text-ta-grey-700">No GRN / service confirmation linked.</p>
               )}
+              {tab === 'audit' && invoice && <AuditTrail invoice={invoice} />}
               {tab === 'contract' && contract && (
                 <div className="grid grid-cols-2 gap-4">
                   <div className="max-h-[460px] overflow-y-auto rounded-card bg-ta-grey-100 p-3"><ContractDocument contract={contract} supplier={supplier} /></div>
@@ -132,6 +153,25 @@ function CaseView({ c }: { c: Case }) {
           </div>
 
           <Panel className="p-4">
+            <div className="mb-2 font-display text-base font-medium">Messages</div>
+            {c.thread.length === 0 && <p className="text-sm text-ta-grey-700">No messages yet. This case was escalated by an agent.</p>}
+            <ul className="space-y-2">
+              {c.thread.map((m) => (
+                <li key={m.id} className={`rounded-card border px-3 py-2 ${m.role === 'analyst' ? 'border-ta-yellow bg-ta-hitl' : 'border-ta-grey-150 bg-ta-grey-50'}`}>
+                  <div className="text-caption text-ta-grey-700"><span className="font-medium text-black">{m.by}</span> · {m.role} · {fmtDateTime(m.at)}</div>
+                  <div className="text-sm">{m.text}</div>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-3">
+              <TextArea rows={2} value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Reply to the analyst" />
+              <div className="mt-2 flex justify-end">
+                <Button size="sm" variant="secondary" disabled={!reply.trim()} onClick={() => { replyToCase(c.id, reply); setReply(''); }}>Send reply</Button>
+              </div>
+            </div>
+          </Panel>
+
+          <Panel className="p-4">
             {c.decision ? (
               <div>
                 <div className="font-display text-base font-medium">Decision: {DECISION_LABEL[c.decision.outcome]}</div>
@@ -140,11 +180,14 @@ function CaseView({ c }: { c: Case }) {
               </div>
             ) : (
               <>
-                <Field label="Decision note"><TextArea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why you decided this" /></Field>
+                <Field label="Decision note" hint="Required to reject or to request more information. Request info sends it to the analyst."
+                  error={noteError ? 'Add a note to reject or to request more information.' : undefined}>
+                  <TextArea value={note} onChange={(e) => { setNote(e.target.value); setNoteError(false); }} placeholder="Why you decided this" />
+                </Field>
                 <div className="flex flex-wrap gap-2">
-                  <Button onClick={() => managerDecide(c.id, 'approve', note)}>Approve</Button>
-                  <Button variant="destructive" onClick={() => managerDecide(c.id, 'reject', note)}>Reject</Button>
-                  <Button variant="secondary" onClick={() => managerDecide(c.id, 'request_info', note)}>Request info</Button>
+                  <Button onClick={() => decide('approve')}>Approve</Button>
+                  <Button variant="destructive" onClick={() => decide('reject')}>Reject</Button>
+                  <Button variant="secondary" onClick={() => decide('request_info')}>Request info</Button>
                 </div>
               </>
             )}

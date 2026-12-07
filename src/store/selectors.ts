@@ -2,16 +2,18 @@ import { CHECK_STAGES, stageOutcome } from '../data/checks';
 import type { Contract, Invoice, InvoiceStatus, PurchaseOrder } from '../types';
 import type { StoreState } from './useStore';
 
-export type QueueTab = 'needs_action' | 'payables_queue' | 'escalated';
+export type QueueTab = 'needs_action' | 'on_hold' | 'escalated' | 'payables_queue';
 export const QUEUE_TABS: { key: QueueTab; label: string }[] = [
   { key: 'needs_action', label: 'Needs action' },
-  { key: 'payables_queue', label: 'Payables queue' },
+  { key: 'on_hold', label: 'On hold' },
   { key: 'escalated', label: 'Escalated to manager' },
+  { key: 'payables_queue', label: 'Payables queue' },
 ];
 
 export const statusLabel: Record<InvoiceStatus, string> = {
   processing: 'Processing',
   needs_action: 'Needs review',
+  on_hold: 'On hold',
   payables_queue: 'In payables queue',
   escalated: 'Escalated',
   sent_back: 'Sent back',
@@ -68,3 +70,20 @@ export const clearedByLabel = (inv: Invoice) =>
 /** Tab counts: the Payables tab counts unpaid invoices only. */
 export const queueCount = (invoices: Invoice[], tab: QueueTab) =>
   tab === 'payables_queue' ? invoices.filter(isOpenPayable).length : countByStatus(invoices, tab);
+
+// ---------------------------------------------------------------- Ageing
+
+const HOUR = 3_600_000;
+/** "2d 4h", "5h 12m", "8m". */
+export function fmtDuration(ms: number) {
+  if (!Number.isFinite(ms) || ms < 0) ms = 0;
+  const m = Math.floor(ms / 60_000);
+  const d = Math.floor(m / 1440);
+  const h = Math.floor((m % 1440) / 60);
+  if (d > 0) return `${d}d ${h}h`;
+  if (h > 0) return `${h}h ${m % 60}m`;
+  if (m > 0) return `${m}m`;
+  return `${Math.round(ms / 1000)}s`;
+}
+/** Ageing dot: amber over 3 days, red over 7. */
+export const ageDot = (ms: number) => (ms > 7 * 24 * HOUR ? 'bg-ta-orange-deep' : ms > 3 * 24 * HOUR ? 'bg-ta-yellow' : null);

@@ -1,3 +1,4 @@
+import type { Invoice } from '../types';
 import { DEFAULT_RULES } from './checkRules';
 import { seedAuditTrail } from './audit';
 import { backgroundCases } from './cases';
@@ -22,15 +23,19 @@ function buildSeed() {
   );
   // Connector counts = invoices received this month (December) per channel.
   const thisMonth = built.invoices.filter((i) => i.receivedAt.startsWith('2026-12'));
+  const goodsReceipts = [...built.goodsReceipts, ...extraGoodsReceipts];
+  const trail = seedAuditTrail({ invoices: built.invoices, cases, suppliers, goodsReceipts });
+  // Time in the current queue starts at the last queue move in each trail.
+  const invoices: Invoice[] = built.invoices.map((i) => ({ ...i, statusSince: trail.statusSince.get(i.id) ?? i.receivedAt }));
   const sourceKey = { edi: 'EDI', email: 'Email', sharepoint: 'SharePoint', manual: 'Manual' } as const;
   return {
     suppliers,
     contracts,
     purchaseOrders,
-    goodsReceipts: [...built.goodsReceipts, ...extraGoodsReceipts],
-    invoices: built.invoices,
+    goodsReceipts,
+    invoices,
     cases,
-    auditEvents: seedAuditTrail(built.invoices, cases),
+    auditEvents: trail.events,
     invoiceConnectors: invoiceConnectors.map((c) => ({
       ...c,
       received: thisMonth.filter((i) => i.source === sourceKey[c.id as keyof typeof sourceKey]).length,

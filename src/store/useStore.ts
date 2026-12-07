@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { getSeed, type SeedData } from '../data';
+import { AGENT_ROLE, INTAKE_AGENT, isOpen, queueOf, SYSTEM } from '../data/agents';
+import { channelDetail, extractionDetail, stageDocs, stageResultDetail } from '../data/audit';
 import {
   buildLaterChecks, CHECK_STAGES, completenessChecks, COMPLETENESS_FIELDS, LATER_STAGES, missingFields, notRunStage,
   stageLabel, stageOutcome,
@@ -11,7 +13,8 @@ import { INCOMING } from '../data/incoming';
 import { buildInvoice } from '../data/invoices';
 import { PEOPLE } from '../data/names';
 import type {
-  AuditEvent, Case, CaseDecision, CorrectableField, Invoice, InvoiceStatus, Persona, StageChecks, SupplierType,
+  ActorType, AuditEvent, Case, CaseDecision, CaseMessage, CorrectableField, DocRef, HoldReason, Invoice, Persona,
+  StageChecks, SupplierType,
 } from '../types';
 
 export const USERS: Record<Persona, { name: string; role: string }> = {
@@ -33,11 +36,20 @@ export interface ManualUploadForm {
 }
 
 interface Actions {
-  approveToPayables: (id: string) => void;
+  approveToPayables: (id: string, comment?: string) => void;
   sendBackToSupplier: (id: string, note: string) => void;
   /** Comment is required. Corrections fill in missing header fields (e.g. voyage number). */
   overrideAndContinue: (id: string, comment: string, corrections?: Partial<Record<CorrectableField, string>>) => void;
-  escalate: (id: string, note: string) => void;
+  /** Comment is required. */
+  putOnHold: (id: string, reason: HoldReason, comment: string, followUp?: string) => void;
+  releaseHold: (id: string, comment?: string) => void;
+  /** Message to the manager is required. Reuses the invoice's case if it has one. */
+  escalate: (id: string, message: string, priority?: Case['priority']) => void;
+  /** Free comment from the invoice detail (analyst) or the case view (manager). */
+  addComment: (id: string, text: string, role?: 'analyst' | 'manager') => void;
+  /** Manager message on a case without deciding. */
+  replyToCase: (caseId: string, text: string) => void;
+  /** Note is required for reject and request_info. */
   managerDecide: (caseId: string, outcome: CaseDecision, note: string) => void;
   addManualInvoice: (form: ManualUploadForm) => string;
   /** Pull the next waiting invoice from a source. Returns its id, or null if nothing is waiting. */
@@ -52,32 +64,63 @@ interface Actions {
 
 export type StoreState = SeedData & Actions;
 
-/** Delay between check stages when the agents run checks live (intake, or after an override). */
+/** Delay between check stages when the agents run checks live (intake, override re-run, rules re-check). */
 export const STAGE_MS = 900;
 
 let evSeq = 0;
-const ev = (actor: string, kind: AuditEvent['kind'], message: string, invoiceId?: string): AuditEvent => ({
-  id: `EV-rt-${Date.now()}-${evSeq++}`, at: appNow(), actor, kind, message, invoiceId,
+const ev = (actorType: ActorType, actor: string, action: string, invoiceId: string | undefined,
+  extra: Partial<Pick<AuditEvent, 'detail' | 'comment' | 'docs' | 'fromQueue' | 'toQueue'>> = {}): AuditEvent => ({
+  id: `EV-rt-${Date.now()}-${String(evSeq++).padStart(5, '0')}`, at: appNow(), actorType, actor, action, invoiceId, ...extra,
 });
+const clean = (t?: string) => (t && t.trim() ? t.trim() : undefined);
 
 export const useStore = create<StoreState>()(
   persist(
     (set, get) => {
-      const patchInvoice = (id: string, fn: (inv: Invoice) => Partial<Invoice>, event?: AuditEvent) =>
-        set((s) => ({
-          invoices: s.invoices.map((inv) => (inv.id === id ? { ...inv, ...fn(inv) } : inv)),
-          auditEvents: event ? [event, ...s.auditEvents] : s.auditEvents,
-        }));
-      const comment = (inv: Invoice, by: string, text?: string) =>
-        text ? [...inv.comments, { at: appNow(), by, text }] : inv.comments;
       const analyst = USERS.analyst.name;
       const manager = USERS.manager.name;
 
+      /**
+       * Patch an invoice and append its audit events. If the status changes, a system queue-move
+       * event is added and `statusSince` is reset, so every action records its queue moves.
+       */
+      const patchInvoice = (id: string, fn: (inv: Invoice) => Partial<Invoice>, events: AuditEvent[] = []) =>
+        set((s) => {
+          const out: AuditEvent[] = [...events];
+          const invoices = s.invoices.map((inv) => {
+            if (inv.id !== id) return inv;
+            const next = { ...inv, ...fn(inv) };
+            if (next.status !== inv.status) {
+              const from = queueOf(inv.status);
+              const to = queueOf(next.status);
+              out.push(ev('system', SYSTEM, `Moved from ${from} to ${to}`, id, { fromQueue: from, toQueue: to }));
+              next.statusSince = appNow();
+            }
+            return next;
+          });
+          return { invoices, auditEvents: [...out.reverse(), ...s.auditEvents] };
+        });
+      const withComment = (inv: Invoice, by: string, text?: string) =>
+        text ? [...inv.comments, { at: appNow(), by, text }] : inv.comments;
+
       /** A person moves an invoice to the Payables queue. */
       const clearBy = (role: 'analyst' | 'manager') => ({
-        status: 'payables_queue' as InvoiceStatus, clearedBy: role, clearedByName: role === 'analyst' ? analyst : manager,
+        status: 'payables_queue' as const, clearedBy: role, clearedByName: role === 'analyst' ? analyst : manager,
         clearedAt: appNow(), closedAt: appNow(), verdict: undefined,
       });
+
+      const stageStarted = (id: string, stage: keyof typeof AGENT_ROLE) =>
+        ev('agent', AGENT_ROLE[stage], `${stageLabel[stage]} started`, id);
+      const stageFinished = (inv: Invoice, stage: keyof typeof AGENT_ROLE) =>
+        ev('agent', AGENT_ROLE[stage], `${stageLabel[stage]} finished`, inv.id, { detail: stageResultDetail(inv, stage), docs: stageDocs(inv, stage) });
+
+      /** Arrival events for a new invoice: received, entered With agents, fields extracted. */
+      const arrival = (inv: Invoice, receivedBy: { type: ActorType; name: string; comment?: string }) => [
+        ev(receivedBy.type, receivedBy.name, `Received via ${inv.source === 'Manual' ? 'manual upload' : inv.source}`, inv.id,
+          { detail: channelDetail(inv, get().suppliers.find((x) => x.id === inv.supplierId)), comment: receivedBy.comment }),
+        ev('system', SYSTEM, 'Entered With agents', inv.id, { toQueue: 'With agents' }),
+        ev('agent', INTAKE_AGENT, 'Extracted invoice fields', inv.id, { detail: extractionDetail(inv, true) }),
+      ];
 
       /**
        * Agents run the four checks live: one stage every STAGE_MS. The stepper reads `intakeStep`.
@@ -88,9 +131,14 @@ export const useStore = create<StoreState>()(
           setTimeout(() => {
             const current = get().invoices.find((i) => i.id === id);
             if (!current || current.status !== 'processing' || current.intakeStep !== idx) return; // reset or changed
-            const outcome = stageOutcome(current.checks[stage]);
             const last = idx === CHECK_STAGES.length - 1;
             const allPass = CHECK_STAGES.every((st) => stageOutcome(current.checks[st]) === 'pass');
+            const events = stageOutcome(current.checks[stage]) === 'not_run'
+              ? []
+              : [stageStarted(id, stage), stageFinished(current, stage)];
+            if (last && !allPass) {
+              events.push(ev('agent', INTAKE_AGENT, 'Drafted suggested action', id, { detail: current.suggestedAction.rationale }));
+            }
             patchInvoice(id, () => ({
               intakeStep: idx + 1,
               ...(last
@@ -98,30 +146,37 @@ export const useStore = create<StoreState>()(
                   ? { status: 'payables_queue', clearedBy: 'agents', clearedByName: 'Agents', clearedAt: appNow() }
                   : { status: 'needs_action' }
                 : {}),
-            }), ev(`Agent: ${stageLabel[stage]}`, 'agent', outcome === 'pass' ? 'Passed.' : outcome === 'not_run' ? 'Paused: waiting for missing information.' : 'Finding raised.', id));
-            if (last) {
-              set((s) => ({
-                auditEvents: [ev('Agent: Routing', 'agent', allPass ? 'Cleared to the Payables queue with no human touch.' : 'Sent to the analyst queue for review.', id), ...s.auditEvents],
-              }));
-            }
+            }), events);
+          }, STAGE_MS * (idx + 1));
+        });
+      };
+
+      /** Reveal the checks paused behind a completeness failure, one stage at a time. */
+      const runDeferred = (id: string, onLast?: (inv: Invoice) => Partial<Invoice>) => {
+        LATER_STAGES.forEach((stage, idx) => {
+          setTimeout(() => {
+            const current = get().invoices.find((i) => i.id === id);
+            const deferred = current?.deferredChecks;
+            if (!current || !deferred || current.checks.completeness.some((c) => c.result === 'fail')) return; // changed meanwhile
+            const last = idx === LATER_STAGES.length - 1;
+            const checks = { ...current.checks, [stage]: deferred[stage] };
+            const updated = { ...current, checks };
+            patchInvoice(id, () => ({
+              checks,
+              ...(last ? { deferredChecks: undefined, ...(onLast?.(updated) ?? {}) } : {}),
+            }), [stageStarted(id, stage), stageFinished(updated, stage)]);
           }, STAGE_MS * (idx + 1));
         });
       };
 
       /**
-       * Re-run the Completeness check on open invoices (Needs action, Escalated) of the given supplier
-       * types with the current rules. Status never changes, so a rule change can be reversed.
-       * If completeness now passes and stages 2–4 were paused, the agents run them one by one.
-       * If it now fails, stages 2–4 are paused again and their results kept in deferredChecks.
+       * Re-run the Completeness check on open invoices (Needs action, On hold, Escalated) of the given
+       * supplier types with the current rules. Status never changes, so a rule change can be reversed.
        */
       const recheckOpenInvoices = (types: SupplierType[]) => {
         const s = get();
         const typeOf = (supplierId: string) => s.suppliers.find((x) => x.id === supplierId)?.type;
-        const targets = new Set(
-          s.invoices
-            .filter((i) => (i.status === 'needs_action' || i.status === 'escalated') && types.includes(typeOf(i.supplierId)!))
-            .map((i) => i.id),
-        );
+        const targets = new Set(s.invoices.filter((i) => isOpen(i.status) && types.includes(typeOf(i.supplierId)!)).map((i) => i.id));
         const toRun: string[] = [];
         const events: AuditEvent[] = [];
         set((st) => ({
@@ -130,8 +185,9 @@ export const useStore = create<StoreState>()(
             const completeness = completenessChecks(inv, typeOf(inv.supplierId)!, st.checkRules);
             const missing = missingFields(completeness).map((m) => m.label.toLowerCase());
             const fails = completeness.some((c) => c.result === 'fail');
-            events.push(ev('Agent: Completeness check', 'agent',
-              `Re-checked after a check rules change: ${fails ? `missing ${missing.join(', ') || 'a required field'}` : 'all required fields present'}.`, inv.id));
+            events.push(ev('agent', AGENT_ROLE.completeness, 'Completeness check re-run after a check rules change', inv.id, {
+              detail: fails ? `Missing: ${missing.join(', ') || 'a required field'}. Other checks paused.` : 'All required fields present.',
+            }));
             const later: Omit<StageChecks, 'completeness'> = inv.deferredChecks
               ?? { contract: inv.checks.contract, threeWay: inv.checks.threeWay, pattern: inv.checks.pattern };
             if (fails) {
@@ -146,33 +202,25 @@ export const useStore = create<StoreState>()(
           }),
           auditEvents: [...events.reverse(), ...st.auditEvents],
         }));
-        // Completeness now passes: the agents run the paused checks, one stage at a time.
-        for (const id of toRun) {
-          LATER_STAGES.forEach((stage, idx) => {
-            setTimeout(() => {
-              const current = get().invoices.find((i) => i.id === id);
-              const deferred = current?.deferredChecks;
-              if (!current || !deferred || current.checks.completeness.some((c) => c.result === 'fail')) return; // re-ticked meanwhile
-              const last = idx === LATER_STAGES.length - 1;
-              patchInvoice(id, (i) => ({
-                checks: { ...i.checks, [stage]: deferred[stage] },
-                ...(last ? { deferredChecks: undefined } : {}),
-              }), ev(`Agent: ${stageLabel[stage]}`, 'agent', `${stageLabel[stage]}: ${stageOutcome(deferred[stage]) === 'pass' ? 'passed' : 'finding raised'}.`, id));
-            }, STAGE_MS * (idx + 1));
-          });
-        }
+        toRun.forEach((id) => runDeferred(id));
         return targets.size;
       };
+
+      /** Append a message to a case thread. */
+      const message = (role: CaseMessage['role'], text: string): CaseMessage => ({
+        id: `MSG-${Date.now()}-${evSeq++}`, at: appNow(), by: role === 'analyst' ? analyst : manager, role, text,
+      });
 
       return {
         ...getSeed(),
 
-        approveToPayables: (id) =>
-          patchInvoice(id, (i) => ({ ...clearBy('analyst'), comments: i.comments }), ev(analyst, 'human', 'Approved to the Payables queue.', id)),
+        approveToPayables: (id, text) =>
+          patchInvoice(id, (i) => ({ ...clearBy('analyst'), comments: withComment(i, analyst, clean(text)) }),
+            [ev('human', analyst, 'Approved to Payables queue', id, { comment: clean(text) })]),
 
         sendBackToSupplier: (id, note) =>
-          patchInvoice(id, (i) => ({ status: 'sent_back', closedAt: appNow(), verdict: undefined, comments: comment(i, analyst, note || undefined) }),
-            ev(analyst, 'human', 'Sent back to the supplier.', id)),
+          patchInvoice(id, (i) => ({ status: 'sent_back', closedAt: appNow(), verdict: undefined, comments: withComment(i, analyst, clean(note)) }),
+            [ev('human', analyst, 'Sent back to the supplier', id, { comment: clean(note) })]),
 
         overrideAndContinue: (id, text, corrections = {}) => {
           if (!text.trim()) return; // comment is mandatory
@@ -195,95 +243,119 @@ export const useStore = create<StoreState>()(
             if (c.result === 'fail') return { ...c, result: 'review' as const, reason: `Overridden by ${analyst}: ${text.trim()}` };
             return c;
           });
-          const note = `Override: ${text.trim()}${enteredText ? ` (entered ${enteredText})` : ''}`;
-          const deferred = inv.deferredChecks;
+          const human = ev('human', analyst, 'Override and continue', id, {
+            detail: enteredText ? `Entered ${enteredText}.` : undefined, comment: text.trim(),
+          });
 
-          if (!deferred) {
+          if (!inv.deferredChecks) {
             patchInvoice(id, (i) => ({
-              ...patched, checks: { ...i.checks, completeness }, ...clearBy('analyst'), comments: comment(i, analyst, note),
-            }), ev(analyst, 'human', 'Override and continue.', id));
+              ...patched, checks: { ...i.checks, completeness }, ...clearBy('analyst'), comments: withComment(i, analyst, `Override: ${text.trim()}`),
+            }), [human]);
             return;
           }
-
           // Completeness was blocking: the agents now run stages 2–4, one after another.
           patchInvoice(id, (i) => ({
             ...patched, checks: { ...i.checks, completeness }, status: 'processing', verdict: undefined,
-            comments: comment(i, analyst, note),
-          }), ev(analyst, 'human', `Override and continue${enteredText ? `; entered ${enteredText}` : ''}.`, id));
-
-          LATER_STAGES.forEach((stage, idx) => {
-            setTimeout(() => {
-              const current = get().invoices.find((i) => i.id === id);
-              if (!current || current.status !== 'processing') return; // reset or changed meanwhile
-              const last = idx === LATER_STAGES.length - 1;
-              const checks = { ...current.checks, [stage]: deferred[stage] };
-              const allPass = LATER_STAGES.every((st) => stageOutcome(checks[st]) === 'pass');
-              patchInvoice(id, () => ({
-                checks,
-                ...(last ? { deferredChecks: undefined, ...(allPass ? clearBy('analyst') : { status: 'needs_action' as const }) } : {}),
-              }), ev(`Agent: ${stageLabel[stage]}`, 'agent', `${stageLabel[stage]}: ${stageOutcome(deferred[stage]) === 'pass' ? 'passed' : 'finding raised'}.`, id));
-            }, STAGE_MS * (idx + 1));
-          });
+            comments: withComment(i, analyst, `Override: ${text.trim()}`),
+          }), [human]);
+          runDeferred(id, (updated) => (LATER_STAGES.every((st) => stageOutcome(updated.checks[st]) === 'pass')
+            ? clearBy('analyst')
+            : { status: 'needs_action' }));
         },
 
-        escalate: (id, note) => {
+        putOnHold: (id, reason, text, followUp) => {
+          if (!text.trim()) return;
+          const hold = { reason, comment: text.trim(), since: appNow(), followUp: followUp || undefined, by: analyst };
+          patchInvoice(id, (i) => ({ status: 'on_hold', hold, comments: withComment(i, analyst, text.trim()) }),
+            [ev('human', analyst, 'Put on hold', id, { detail: `Reason: ${reason}${followUp ? ` · follow up by ${followUp}` : ''}`, comment: text.trim() })]);
+        },
+
+        releaseHold: (id, text) =>
+          patchInvoice(id, (i) => ({ status: 'needs_action', hold: undefined, comments: withComment(i, analyst, clean(text)) }),
+            [ev('human', analyst, 'Released hold', id, { comment: clean(text) })]),
+
+        escalate: (id, text, priority = 'normal') => {
+          if (!text.trim()) return; // message to the manager is required
           const s = get();
           const inv = s.invoices.find((i) => i.id === id);
           if (!inv) return;
-          const supplier = s.suppliers.find((x) => x.id === inv.supplierId);
-          const findings = CHECK_STAGES.flatMap((st) =>
-            inv.checks[st].filter((c) => c.result === 'fail' || c.result === 'review').map((c) => ({ stage: st, ...c })),
-          );
-          const first = findings[0];
-          const sameSupplierPast = s.invoices.filter(
-            (i) => i.supplierId === inv.supplierId && i.id !== inv.id && i.status === 'payables_queue',
-          );
-          const newCase: Case = {
-            id: `CASE-${300 + s.cases.length + 1}`,
-            invoiceId: id,
-            category: first ? stageLabel[first.stage] : 'Analyst query',
-            headline: first ? first.reason : note || 'Escalated by analyst for review.',
-            escalatedBy: `${analyst} (AP Analyst)`,
-            escalatedAt: appNow(),
-            narrative: [
-              `${supplier?.name ?? 'Supplier'} invoice ${inv.invoiceNo}${inv.vessel ? ` for ${inv.vessel} (${inv.voyage || 'voyage missing'})` : ''} at ${inv.port}.`,
-              ...findings.map((f) => `${stageLabel[f.stage]}: ${f.reason}`),
-              ...(note ? [`Analyst note: ${note}`] : []),
-            ],
-            similarCases: [
-              ...sameSupplierPast.slice(0, 1).map((p) => ({
+          const msg = message('analyst', text.trim());
+          const existing = s.cases.find((c) => c.invoiceId === id);
+          let caseId: string;
+          let cases: Case[];
+          if (existing) {
+            // The thread continues on the same case.
+            caseId = existing.id;
+            cases = s.cases.map((c) => (c.id === existing.id ? { ...c, priority, decision: undefined, thread: [...c.thread, msg] } : c));
+          } else {
+            const supplier = s.suppliers.find((x) => x.id === inv.supplierId);
+            const findings = CHECK_STAGES.flatMap((st) =>
+              inv.checks[st].filter((c) => c.result === 'fail' || c.result === 'review').map((c) => ({ stage: st, ...c })));
+            const first = findings[0];
+            const sameSupplierPast = s.invoices.filter((i) => i.supplierId === inv.supplierId && i.id !== inv.id && i.status === 'payables_queue');
+            caseId = `CASE-${300 + s.cases.length + 1}`;
+            const newCase: Case = {
+              id: caseId,
+              invoiceId: id,
+              category: first ? stageLabel[first.stage] : 'Analyst query',
+              headline: first ? first.reason : text.trim(),
+              escalatedBy: `${analyst} (AP Analyst)`,
+              escalatedAt: appNow(),
+              priority,
+              thread: [msg],
+              narrative: [
+                `${supplier?.name ?? 'Supplier'} invoice ${inv.invoiceNo}${inv.vessel ? ` for ${inv.vessel} (${inv.voyage || 'voyage missing'})` : ''} at ${inv.port}.`,
+                ...findings.map((f) => `${stageLabel[f.stage]}: ${f.reason}`),
+              ],
+              similarCases: sameSupplierPast.slice(0, 1).map((p) => ({
                 id: `SC-${p.id}`, scope: 'same' as const, supplierName: supplier?.name ?? '',
-                invoiceNo: p.invoiceNo, summary: 'Earlier invoice from the same supplier.', resolution: 'Approved and paid.',
-                resolvedOn: p.invoiceDate,
+                invoiceNo: p.invoiceNo, summary: 'Earlier invoice from the same supplier.', resolution: 'Approved and paid.', resolvedOn: p.invoiceDate,
               })),
-            ],
-            recommendation: {
-              action: inv.suggestedAction.action === 'approve' ? 'approve' : 'request_info',
-              rationale: inv.suggestedAction.rationale,
-            },
-          };
-          set((st) => ({
-            invoices: st.invoices.map((i) => (i.id === id ? { ...i, status: 'escalated', verdict: undefined, comments: comment(i, analyst, note || undefined) } : i)),
-            cases: [newCase, ...st.cases],
-            auditEvents: [ev(analyst, 'human', `Escalated to the manager (${newCase.id}).`, id), ...st.auditEvents],
-          }));
+              recommendation: {
+                action: inv.suggestedAction.action === 'approve' ? 'approve' : 'request_info',
+                rationale: inv.suggestedAction.rationale,
+              },
+            };
+            cases = [newCase, ...s.cases];
+          }
+          set({ cases });
+          patchInvoice(id, (i) => ({ status: 'escalated', verdict: undefined, comments: withComment(i, analyst, text.trim()) }),
+            [ev('human', analyst, `Escalated to the manager (${caseId})`, id, { detail: `Priority: ${priority}`, comment: text.trim() })]);
+        },
+
+        addComment: (id, text, role = 'analyst') => {
+          if (!text.trim()) return;
+          const by = role === 'analyst' ? analyst : manager;
+          patchInvoice(id, (i) => ({ comments: withComment(i, by, text.trim()) }), [ev('human', by, 'Comment', id, { comment: text.trim() })]);
+        },
+
+        replyToCase: (caseId, text) => {
+          const c = get().cases.find((x) => x.id === caseId);
+          if (!c || !text.trim()) return;
+          set((s) => ({ cases: s.cases.map((x) => (x.id === caseId ? { ...x, thread: [...x.thread, message('manager', text.trim())] } : x)) }));
+          patchInvoice(c.invoiceId, (i) => ({ comments: withComment(i, manager, text.trim()) }),
+            [ev('human', manager, `Replied on ${caseId}`, c.invoiceId, { comment: text.trim() })]);
         },
 
         managerDecide: (caseId, outcome, note) => {
           const c = get().cases.find((x) => x.id === caseId);
           if (!c) return;
-          const label = { approve: 'Approved to the Payables queue', reject: 'Rejected', request_info: 'Requested more information' }[outcome];
+          if ((outcome === 'reject' || outcome === 'request_info') && !note.trim()) return; // a note is required
+          const label = { approve: 'Manager approved', reject: 'Manager rejected', request_info: 'Manager requested more information' }[outcome];
+          const text = clean(note);
           set((s) => ({
-            cases: s.cases.map((x) => (x.id === caseId ? { ...x, decision: { outcome, note, at: appNow(), by: manager } } : x)),
-            invoices: s.invoices.map((i) => {
-              if (i.id !== c.invoiceId) return i;
-              const comments = comment(i, manager, note ? `${label}: ${note}` : undefined);
-              if (outcome === 'approve') return { ...i, ...clearBy('manager'), comments };
-              if (outcome === 'reject') return { ...i, status: 'rejected', closedAt: appNow(), verdict: undefined, comments };
-              return { ...i, status: 'needs_action', verdict: undefined, comments };
-            }),
-            auditEvents: [ev(manager, 'human', `${label} (${caseId}).`, c.invoiceId), ...s.auditEvents],
+            cases: s.cases.map((x) => (x.id === caseId ? {
+              ...x,
+              decision: { outcome, note: text ?? '', at: appNow(), by: manager },
+              thread: text ? [...x.thread, message('manager', text)] : x.thread,
+            } : x)),
           }));
+          patchInvoice(c.invoiceId, (i) => {
+            const comments = withComment(i, manager, text);
+            if (outcome === 'approve') return { ...clearBy('manager'), comments };
+            if (outcome === 'reject') return { status: 'rejected', closedAt: appNow(), verdict: undefined, comments };
+            return { status: 'needs_action', verdict: undefined, comments };
+          }, [ev('human', manager, `${label} (${caseId})`, c.invoiceId, { comment: text })]);
         },
 
         addManualInvoice: (form) => {
@@ -306,6 +378,7 @@ export const useStore = create<StoreState>()(
             grnIds: [],
             source: 'Manual',
             status: 'processing',
+            statusSince: now,
             intakeStep: 0,
             receivedAt: now,
             invoiceDate: now.slice(0, 10),
@@ -323,10 +396,8 @@ export const useStore = create<StoreState>()(
           };
           set((st) => ({
             invoices: [inv, ...st.invoices],
-            invoiceConnectors: st.invoiceConnectors.map((c) =>
-              c.id === 'manual' ? { ...c, received: c.received + 1, lastSync: now } : c,
-            ),
-            auditEvents: [ev(USERS.admin.name, 'human', `Uploaded manually: ${form.reason}.`, id), ...st.auditEvents],
+            invoiceConnectors: st.invoiceConnectors.map((c) => (c.id === 'manual' ? { ...c, received: c.received + 1, lastSync: now } : c)),
+            auditEvents: [...arrival(inv, { type: 'human', name: USERS.admin.name, comment: form.reason }).reverse(), ...st.auditEvents],
           }));
           runIntake(id);
           return id;
@@ -340,13 +411,13 @@ export const useStore = create<StoreState>()(
           if (!next) return null;
           const now = appNow();
           const { invoice, grn } = buildInvoice({ ...next, recv: now, status: 'processing' }, { suppliers: s.suppliers, purchaseOrders: s.purchaseOrders, rules: s.checkRules }, 900 + s.invoices.length);
-          const inv: Invoice = { ...invoice, intakeStep: 0, clearedBy: undefined, clearedByName: undefined, clearedAt: undefined };
+          const inv: Invoice = { ...invoice, intakeStep: 0, statusSince: now, clearedBy: undefined, clearedByName: undefined, clearedAt: undefined };
           set((st) => ({
             invoices: [inv, ...st.invoices],
             goodsReceipts: grn ? [grn, ...st.goodsReceipts] : st.goodsReceipts,
             incomingCursor: { ...st.incomingCursor, [connectorId]: cursor + 1 },
             invoiceConnectors: st.invoiceConnectors.map((c) => (c.id === connectorId ? { ...c, received: c.received + 1, lastSync: now } : c)),
-            auditEvents: [ev('Agent: Ingest', 'agent', `Received via ${inv.source}; fields extracted.`, inv.id), ...st.auditEvents],
+            auditEvents: [...arrival(inv, { type: 'system', name: SYSTEM }).reverse(), ...st.auditEvents],
           }));
           runIntake(inv.id);
           return inv.id;
@@ -370,8 +441,10 @@ export const useStore = create<StoreState>()(
       };
     },
     {
-      name: 'ipw-state-v4',
+      name: 'ipw-state-v5',
       storage: createJSONStorage(() => localStorage),
     },
   ),
 );
+
+export type { DocRef };
